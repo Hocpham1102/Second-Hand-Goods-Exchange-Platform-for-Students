@@ -1,0 +1,67 @@
+package com.student.exchange.dto;
+
+import com.student.exchange.entity.ProductStatus;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
+import lombok.AllArgsConstructor;
+import lombok.Builder;
+import lombok.Data;
+import lombok.NoArgsConstructor;
+
+import java.math.BigDecimal;
+import java.time.LocalDateTime;
+import java.util.List;
+
+public class ProductDtos {
+
+    @Data
+    @Builder
+    @NoArgsConstructor
+    @AllArgsConstructor
+    public static class ProductCreateRequest {
+        @NotBlank(message = "Tiêu đề không được để trống")
+        private String title;
+
+        private String description;
+
+        private BigDecimal price;
+
+        @Builder.Default
+        private Boolean isExchange = false;
+
+        private String exchangeTarget;
+
+        private String itemCondition;
+
+        private String campusLocation;
+
+        @NotNull(message = "Danh mục không được để trống")
+        private Long categoryId;
+
+        private List<String> imageUrls;
+    }
+
+    @Data
+    @Builder
+    @NoArgsConstructor
+    @AllArgsConstructor
+    public static class ProductResponse {
+        private Long id;
+        private String title;
+        private String description;
+        private BigDecimal price;
+        private Boolean isExchange;
+        private String exchangeTarget;
+        private String itemCondition;
+        private ProductStatus status;
+        private String campusLocation;
+        private List<String> imageUrls;
+        private Integer viewCount;
+        private Long sellerId;
+        private String sellerName;
+        private Double sellerTrustScore;
+        private Long categoryId;
+        private String categoryName;
+        private LocalDateTime createdAt;
+    }
+}
