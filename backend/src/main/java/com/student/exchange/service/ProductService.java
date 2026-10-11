@@ -9,6 +9,7 @@ import com.student.exchange.entity.User;
 import com.student.exchange.repository.CategoryRepository;
 import com.student.exchange.repository.ProductRepository;
 import com.student.exchange.repository.UserRepository;
+import com.student.exchange.repository.ReviewRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -24,7 +25,9 @@ public class ProductService {
     private final ProductRepository productRepository;
     private final CategoryRepository categoryRepository;
     private final UserRepository userRepository;
+    private final ReviewRepository reviewRepository;
 
+    @Transactional(readOnly = true)
     public Page<ProductResponse> searchProducts(
             String keyword,
             Long categoryId,
@@ -46,7 +49,7 @@ public class ProductService {
 
     @Transactional
     public ProductResponse getProductById(Long id) {
-        Product product = productRepository.findById(id)
+        Product product = productRepository.findLockedById(id)
                 .orElseThrow(() -> new IllegalArgumentException("Không tìm thấy sản phẩm với id: " + id));
 
         // Tăng lượt xem
@@ -58,6 +61,9 @@ public class ProductService {
 
     @Transactional
     public ProductResponse createProduct(ProductCreateRequest request, String userIdentifier) {
+        if (!Boolean.TRUE.equals(request.getIsExchange()) && request.getPrice() == null) {
+            throw new IllegalArgumentException("Tin bán cần có giá; hoặc bật nhận đề nghị đổi đồ");
+        }
         User seller = userRepository.findByStudentCode(userIdentifier)
                 .or(() -> userRepository.findByEmail(userIdentifier))
                 .orElseThrow(() -> new IllegalArgumentException("Người bán không tồn tại"));
@@ -84,7 +90,8 @@ public class ProductService {
         return mapToResponse(saved);
     }
 
-    private ProductResponse mapToResponse(Product product) {
+    public ProductResponse mapToResponse(Product product) {
+        Double average = reviewRepository.averageRating(product.getSeller().getId());
         return ProductResponse.builder()
                 .id(product.getId())
                 .title(product.getTitle())
@@ -95,11 +102,11 @@ public class ProductService {
                 .itemCondition(product.getItemCondition())
                 .status(product.getStatus())
                 .campusLocation(product.getCampusLocation())
-                .imageUrls(product.getImageUrls())
+                .imageUrls(java.util.List.copyOf(product.getImageUrls()))
                 .viewCount(product.getViewCount())
                 .sellerId(product.getSeller().getId())
                 .sellerName(product.getSeller().getFullName())
-                .sellerTrustScore(product.getSeller().getTrustScore())
+                .sellerTrustScore(average == null ? null : Math.round(average * 100.0) / 100.0)
                 .categoryId(product.getCategory().getId())
                 .categoryName(product.getCategory().getName())
                 .createdAt(product.getCreatedAt())
