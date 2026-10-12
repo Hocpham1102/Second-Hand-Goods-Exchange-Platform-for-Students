@@ -52,7 +52,10 @@ public class SecurityConfig {
                         ).permitAll()
                         // Public GET endpoints for browsing products & categories
                         .requestMatchers(HttpMethod.GET, "/api/v1/products/**").permitAll()
-                        .requestMatchers(HttpMethod.GET, "/api/v1/categories/**").permitAll()
+                        // Admin endpoints
+                        .requestMatchers("/api/v1/admin/**").hasAuthority("ROLE_ADMIN")
+                        // User profile endpoints
+                        .requestMatchers("/api/v1/users/**").authenticated()
                         // Any other request must be authenticated
                         .anyRequest().authenticated()
                 )

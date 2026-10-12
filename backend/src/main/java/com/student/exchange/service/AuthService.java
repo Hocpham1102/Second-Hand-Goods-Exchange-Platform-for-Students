@@ -57,6 +57,10 @@ public class AuthService {
                 .or(() -> userRepository.findByEmail(identifier))
                 .orElseThrow(() -> new IllegalArgumentException("Mã số sinh viên hoặc mật khẩu không chính xác"));
 
+        if (user.getStatus() == com.student.exchange.entity.UserStatus.LOCKED) {
+            throw new IllegalArgumentException("Tài khoản của bạn đã bị khóa do vi phạm nội quy sàn giao dịch.");
+        }
+
         if (!passwordEncoder.matches(request.getPassword(), user.getPassword())) {
             throw new IllegalArgumentException("Mã số sinh viên hoặc mật khẩu không chính xác");
         }
@@ -80,6 +84,8 @@ public class AuthService {
                 .fullName(user.getFullName())
                 .email(user.getEmail())
                 .role(user.getRole().name())
+                .status(user.getStatus().name())
+                .isVerified(user.getIsVerified())
                 .universityName(user.getUniversityName())
                 .campus(user.getCampus())
                 .trustScore(user.getTrustScore())
