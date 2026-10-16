@@ -48,6 +48,11 @@ public class User {
     @Builder.Default
     private Role role = Role.ROLE_STUDENT;
 
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false)
+    @Builder.Default
+    private UserStatus status = UserStatus.ACTIVE;
+
     @Builder.Default
     private Boolean isVerified = false;
 

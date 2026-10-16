@@ -93,51 +93,7 @@ export default function Home() {
   ];
 
   return (
-    <div className="min-h-screen bg-slate-50 text-slate-800 flex flex-col font-sans">
-      {/* Header / Navbar */}
-      <header className="sticky top-0 z-40 bg-white/90 backdrop-blur border-b border-slate-200">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-4">
-          <div className="flex items-center gap-2">
-            <div className="w-10 h-10 rounded-xl bg-blue-600 flex items-center justify-center text-white font-bold text-xl shadow-md shadow-blue-500/20">
-              SV
-            </div>
-            <div>
-              <span className="font-bold text-lg text-slate-900 tracking-tight">CampusExchange</span>
-              <span className="hidden sm:inline-block ml-2 text-xs bg-blue-100 text-blue-700 px-2 py-0.5 rounded-full font-medium">
-                Sàn Đồ Cũ Sinh Viên
-              </span>
-            </div>
-          </div>
-
-          {/* Search bar */}
-          <div className="flex-1 max-w-xl hidden md:flex items-center relative">
-            <Search className="absolute left-3 w-4 h-4 text-slate-400" />
-            <input
-              type="text"
-              placeholder="Tìm giáo trình, quạt KTX, máy tính Casio..."
-              className="w-full pl-9 pr-4 py-2 text-sm bg-slate-100 border border-transparent rounded-full focus:bg-white focus:border-blue-500 focus:outline-none transition-all"
-            />
-          </div>
-
-          {/* Action buttons */}
-          <div className="flex items-center gap-3">
-            <button
-              onClick={() => setShowLoginModal(true)}
-              className="flex items-center gap-1.5 px-3.5 py-2 text-sm font-medium text-slate-700 hover:text-blue-600 hover:bg-slate-100 rounded-lg transition-colors"
-            >
-              <LogIn className="w-4 h-4" />
-              <span>Đăng nhập MSSV</span>
-            </button>
-            <button
-              onClick={() => setShowLoginModal(true)}
-              className="flex items-center gap-1.5 px-4 py-2 text-sm font-semibold text-white bg-blue-600 hover:bg-blue-700 rounded-lg shadow-sm shadow-blue-600/30 transition-all"
-            >
-              <PlusCircle className="w-4 h-4" />
-              <span>Đăng tin</span>
-            </button>
-          </div>
-        </div>
-      </header>
+    <div className="flex-1 flex flex-col font-sans">
 
       {/* Hero Section */}
       <section className="bg-gradient-to-b from-blue-50/60 to-transparent py-10 px-4 sm:px-6 lg:px-8 border-b border-slate-200/60">
