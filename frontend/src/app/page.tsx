@@ -56,6 +56,7 @@ export default function Home() {
           <Link href="/post" className="flex items-center gap-2 px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-sm font-semibold"><PlusCircle className="w-4 h-4" />Đăng tin</Link>
         </div>
       </header>
+    <div className="flex-1 flex flex-col font-sans">
 
       <section className="bg-gradient-to-b from-blue-50 to-transparent py-10 border-b border-slate-200">
         <div className="max-w-7xl mx-auto px-4">

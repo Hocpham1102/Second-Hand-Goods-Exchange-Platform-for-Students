@@ -58,6 +58,8 @@ public class AuthDtos {
         private String fullName;
         private String email;
         private String role;
+        private String status;
+        private Boolean isVerified;
         private String universityName;
         private String campus;
         private Double trustScore;

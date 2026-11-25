@@ -13,6 +13,7 @@ import org.springframework.stereotype.Repository;
 public interface ProductRepository extends JpaRepository<Product, Long> {
 
     Page<Product> findByStatus(ProductStatus status, Pageable pageable);
+    int countBySeller(com.student.exchange.entity.User seller);
 
     @Query("SELECT p FROM Product p " +
            "JOIN FETCH p.seller s " +
