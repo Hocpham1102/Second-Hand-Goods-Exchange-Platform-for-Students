@@ -165,3 +165,78 @@ export const adminApi = {
     });
   },
 };
+
+
+export interface ChatConversation {
+  id: number;
+  otherUserId: number;
+  otherUserName: string;
+  otherAvatarUrl: string | null;
+  productId: number | null;
+  productTitle: string | null;
+  lastMessage: string | null;
+  updatedAt: string;
+  unreadCount: number;
+}
+
+export interface ChatMessage {
+  id: number;
+  conversationId: number;
+  senderId: number;
+  senderName: string;
+  content: string;
+  read: boolean;
+  createdAt: string;
+  /** Mã tạm do client sinh khi gửi, server trả lại để thay tin "đang gửi" bằng tin thật. */
+  clientId?: string | null;
+  /** Chỉ dùng ở client: trạng thái của tin đang gửi. */
+  status?: "sending" | "failed";
+}
+
+export interface ChatError {
+  clientId: string | null;
+  conversationId: number | null;
+  message: string;
+}
+
+export interface ReadReceipt {
+  conversationId: number;
+  readerId: number;
+}
+
+export interface AppNotification {
+  id: number;
+  type: string;
+  content: string;
+  senderId: number | null;
+  senderName: string | null;
+  referenceId: number | null;
+  read: boolean;
+  createdAt: string;
+}
+
+export const chatApi = {
+  conversations: () => request<ChatConversation[]>("/chat/conversations"),
+  startConversation: (data: { otherUserId?: number; productId?: number; otherStudentCode?: string }) =>
+    request<ChatConversation>("/chat/conversations", {
+      method: "POST",
+      body: JSON.stringify(data),
+    }),
+  messages: (conversationId: number, options?: { before?: number; size?: number }) => {
+    const params = new URLSearchParams();
+    if (options?.before) params.set("before", String(options.before));
+    if (options?.size) params.set("size", String(options.size));
+    const query = params.toString();
+    return request<ChatMessage[]>(`/chat/conversations/${conversationId}/messages${query ? `?${query}` : ""}`);
+  },
+  markRead: (conversationId: number) =>
+    request<void>(`/chat/conversations/${conversationId}/read`, { method: "PUT" }),
+};
+
+export const notificationApi = {
+  list: () => request<AppNotification[]>("/notifications"),
+  unreadCount: () => request<number>("/notifications/unread-count"),
+  markRead: (id: number) =>
+    request<AppNotification>(`/notifications/${id}/read`, { method: "PUT" }),
+  markAllRead: () => request<void>("/notifications/read-all", { method: "PUT" }),
+};

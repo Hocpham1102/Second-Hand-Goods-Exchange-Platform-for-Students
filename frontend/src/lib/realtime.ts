@@ -1,0 +1,256 @@
+/**
+ * STOMP-over-WebSocket client tối giản, dùng CHUNG một kết nối cho cả trang
+ * (NotificationBell + trang chat), có heartbeat, reconnect với backoff và tự dừng khi JWT không hợp lệ.
+ */
+
+export interface RealtimeMessage {
+  destination: string;
+  body: string;
+}
+
+type FrameHandler = (message: RealtimeMessage) => void;
+type StatusHandler = (connected: boolean) => void;
+
+interface Subscription {
+  id: string;
+  destination: string;
+  handlers: Set<FrameHandler>;
+}
+
+const HEARTBEAT_MS = 10000;
+const MAX_BACKOFF_MS = 30000;
+
+function escapeHeader(value: string) {
+  return value.replace(/\\/g, "\\\\").replace(/\r/g, "\\r").replace(/\n/g, "\\n").replace(/:/g, "\\c");
+}
+
+function unescapeHeader(value: string) {
+  return value.replace(/\\(.)/g, (_, c: string) => (c === "n" ? "\n" : c === "r" ? "\r" : c === "c" ? ":" : c));
+}
+
+export class RealtimeClient {
+  private socket: WebSocket | null = null;
+  private buffer = "";
+  private reconnectTimer: ReturnType<typeof setTimeout> | null = null;
+  private heartbeatTimer: ReturnType<typeof setInterval> | null = null;
+  private lastServerActivity = 0;
+  private serverHeartbeatMs = 0;
+  private attempts = 0;
+  private stopped = true;
+  private connected = false;
+  private subscriptions = new Map<string, Subscription>();
+  private statusHandlers = new Set<StatusHandler>();
+  private nextSubId = 0;
+
+  constructor(private readonly token: string) {}
+
+  get isConnected() {
+    return this.connected && this.socket?.readyState === WebSocket.OPEN;
+  }
+
+  activate() {
+    if (!this.stopped) return;
+    this.stopped = false;
+    this.connect();
+  }
+
+  deactivate() {
+    this.stopped = true;
+    if (this.reconnectTimer) clearTimeout(this.reconnectTimer);
+    this.reconnectTimer = null;
+    this.stopHeartbeat();
+    if (this.socket?.readyState === WebSocket.OPEN) this.sendFrame("DISCONNECT", {});
+    this.socket?.close();
+    this.socket = null;
+    this.setConnected(false);
+  }
+
+  /** Đăng ký nhận tin từ một destination. Trả về hàm hủy đăng ký. */
+  subscribe(destination: string, handler: FrameHandler): () => void {
+    let sub = this.subscriptions.get(destination);
+    if (!sub) {
+      sub = { id: `sub-${this.nextSubId++}`, destination, handlers: new Set() };
+      this.subscriptions.set(destination, sub);
+      if (this.isConnected) this.sendFrame("SUBSCRIBE", { id: sub.id, destination, ack: "auto" });
+    }
+    sub.handlers.add(handler);
+    return () => {
+      const current = this.subscriptions.get(destination);
+      if (!current) return;
+      current.handlers.delete(handler);
+      if (current.handlers.size === 0) {
+        this.subscriptions.delete(destination);
+        if (this.isConnected) this.sendFrame("UNSUBSCRIBE", { id: current.id });
+      }
+    };
+  }
+
+  /** Theo dõi trạng thái kết nối. Handler được gọi ngay với trạng thái hiện tại. */
+  onStatusChange(handler: StatusHandler): () => void {
+    this.statusHandlers.add(handler);
+    handler(this.isConnected);
+    return () => { this.statusHandlers.delete(handler); };
+  }
+
+  publish(destination: string, body: string) {
+    if (!this.isConnected) throw new Error("Kết nối chat chưa sẵn sàng.");
+    this.sendFrame("SEND", { destination, "content-type": "application/json" }, body);
+  }
+
+  private setConnected(value: boolean) {
+    if (this.connected === value) return;
+    this.connected = value;
+    this.statusHandlers.forEach((h) => h(value));
+  }
+
+  private connect() {
+    if (this.stopped) return;
+    const apiBase = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8080/api/v1";
+    const wsBase = apiBase.replace(/\/api\/v1\/?$/, "").replace(/^http/, "ws");
+    const socket = new WebSocket(`${wsBase}/ws-native`);
+    this.buffer = "";
+    this.socket = socket;
+
+    socket.onopen = () => {
+      this.sendFrame("CONNECT", {
+        "accept-version": "1.2",
+        "heart-beat": `${HEARTBEAT_MS},${HEARTBEAT_MS}`,
+        Authorization: `Bearer ${this.token}`,
+      });
+    };
+
+    socket.onmessage = (event) => {
+      this.lastServerActivity = Date.now();
+      this.buffer += String(event.data);
+      let boundary = this.buffer.indexOf("\u0000");
+      while (boundary >= 0) {
+        const raw = this.buffer.slice(0, boundary).replace(/^[\r\n]+/, "");
+        this.buffer = this.buffer.slice(boundary + 1);
+        if (raw) this.handleFrame(raw);
+        boundary = this.buffer.indexOf("\u0000");
+      }
+      // Phần còn lại chỉ là heartbeat (xuống dòng) thì bỏ đi.
+      if (/^[\r\n]*$/.test(this.buffer)) this.buffer = "";
+    };
+
+    socket.onclose = () => {
+      if (this.socket !== socket) return; // socket cũ, bỏ qua
+      this.stopHeartbeat();
+      this.setConnected(false);
+      this.scheduleReconnect();
+    };
+    socket.onerror = () => socket.close();
+  }
+
+  private scheduleReconnect() {
+    if (this.stopped) return;
+    const delay = Math.min(MAX_BACKOFF_MS, 1000 * 2 ** this.attempts) + Math.random() * 500;
+    this.attempts += 1;
+    this.reconnectTimer = setTimeout(() => this.connect(), delay);
+  }
+
+  private handleFrame(raw: string) {
+    const separator = raw.indexOf("\n\n");
+    const head = separator < 0 ? raw : raw.slice(0, separator);
+    const body = separator < 0 ? "" : raw.slice(separator + 2);
+    const [command, ...headerLines] = head.split("\n").map((line) => line.replace(/\r$/, ""));
+    const headers: Record<string, string> = {};
+    for (const line of headerLines) {
+      const idx = line.indexOf(":");
+      if (idx > 0 && !(line.slice(0, idx) in headers)) headers[line.slice(0, idx)] = unescapeHeader(line.slice(idx + 1));
+    }
+
+    if (command === "CONNECTED") {
+      this.attempts = 0;
+      this.setConnected(true);
+      this.startHeartbeat(headers["heart-beat"]);
+      this.subscriptions.forEach((sub) =>
+        this.sendFrame("SUBSCRIBE", { id: sub.id, destination: sub.destination, ack: "auto" }));
+    } else if (command === "MESSAGE") {
+      const destination = headers.destination || "";
+      const sub = this.subscriptions.get(destination);
+      sub?.handlers.forEach((handler) => {
+        try {
+          handler({ destination, body });
+        } catch (error) {
+          console.error("Lỗi xử lý tin realtime", error);
+        }
+      });
+    } else if (command === "ERROR") {
+      const message = headers.message || body;
+      console.error("STOMP server error:", message);
+      // JWT sai/hết hạn: không reconnect vô hạn, chờ người dùng đăng nhập lại (token mới => client mới).
+      if (/UNAUTHORIZED|JWT/i.test(message)) this.stopped = true;
+    }
+  }
+
+  private startHeartbeat(serverHeader?: string) {
+    this.stopHeartbeat();
+    const [sx, sy] = (serverHeader || "0,0").split(",").map(Number);
+    // Client gửi mỗi max(cx, sy); server gửi mỗi max(sx, cy).
+    const sendEvery = sy > 0 ? Math.max(HEARTBEAT_MS, sy) : 0;
+    this.serverHeartbeatMs = sx > 0 ? Math.max(HEARTBEAT_MS, sx) : 0;
+    this.lastServerActivity = Date.now();
+    if (!sendEvery && !this.serverHeartbeatMs) return;
+    const tick = Math.min(...[sendEvery, this.serverHeartbeatMs].filter(Boolean));
+    this.heartbeatTimer = setInterval(() => {
+      if (sendEvery && this.socket?.readyState === WebSocket.OPEN) this.socket.send("\n");
+      if (this.serverHeartbeatMs && Date.now() - this.lastServerActivity > this.serverHeartbeatMs * 3) {
+        this.socket?.close(); // server im lặng quá lâu -> coi như mất kết nối
+      }
+    }, tick);
+  }
+
+  private stopHeartbeat() {
+    if (this.heartbeatTimer) clearInterval(this.heartbeatTimer);
+    this.heartbeatTimer = null;
+  }
+
+  private sendFrame(command: string, headers: Record<string, string>, body = "") {
+    if (!this.socket || this.socket.readyState !== WebSocket.OPEN) return;
+    const headerText = Object.entries(headers).map(([key, value]) => `${key}:${escapeHeader(value)}`).join("\n");
+    this.socket.send(`${command}\n${headerText}${headerText ? "\n" : ""}\n${body}\u0000`);
+  }
+}
+
+/* ---------- Kết nối dùng chung (một kết nối / tab) ---------- */
+
+let shared: { token: string; client: RealtimeClient; refs: number } | null = null;
+
+/**
+ * Lấy kết nối dùng chung cho token hiện tại. Mỗi lần gọi phải gọi hàm release() trả về khi không dùng nữa.
+ * Khi token đổi (đăng nhập lại), kết nối cũ bị đóng và tạo kết nối mới.
+ */
+export function acquireRealtimeClient(token: string): { client: RealtimeClient; release: () => void } {
+  if (!shared || shared.token !== token) {
+    shared?.client.deactivate();
+    shared = { token, client: new RealtimeClient(token), refs: 0 };
+  }
+  const entry = shared;
+  entry.refs += 1;
+  entry.client.activate();
+  let released = false;
+  return {
+    client: entry.client,
+    release: () => {
+      if (released) return;
+      released = true;
+      entry.refs -= 1;
+      // Trễ một chút để tránh đóng/mở liên tục khi chuyển trang hoặc React StrictMode chạy effect 2 lần.
+      setTimeout(() => {
+        if (entry.refs <= 0 && shared === entry) {
+          entry.client.deactivate();
+          shared = null;
+        }
+      }, 1000);
+    },
+  };
+}
+
+export const RealtimeDestinations = {
+  messages: "/user/queue/messages",
+  notifications: "/user/queue/notifications",
+  notificationCount: "/user/queue/notification-count",
+  readReceipts: "/user/queue/read-receipts",
+  errors: "/user/queue/errors",
+} as const;
