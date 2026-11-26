@@ -1,5 +1,7 @@
+import SockJS from "sockjs-client";
+
 /**
- * STOMP-over-WebSocket client tối giản, dùng CHUNG một kết nối cho cả trang
+ * STOMP client tối giản chạy trên SockJS (mặc định) hoặc WebSocket thuần, dùng CHUNG một kết nối cho cả trang
  * (NotificationBell + trang chat), có heartbeat, reconnect với backoff và tự dừng khi JWT không hợp lệ.
  */
 
@@ -59,10 +61,30 @@ export class RealtimeClient {
     if (this.reconnectTimer) clearTimeout(this.reconnectTimer);
     this.reconnectTimer = null;
     this.stopHeartbeat();
-    if (this.socket?.readyState === WebSocket.OPEN) this.sendFrame("DISCONNECT", {});
-    this.socket?.close();
+    const socket = this.socket;
     this.socket = null;
+    if (socket) {
+      // Gỡ handler trước để không xử lý frame trả về từ phiên đang đóng.
+      socket.onmessage = null;
+      socket.onclose = null;
+      socket.onerror = null;
+      // Kèm receipt -> server trả RECEIPT thay vì ERROR "Session closed.".
+      if (socket.readyState === WebSocket.OPEN) {
+        socket.send(`DISCONNECT\nreceipt:bye-${Date.now()}\n\n\u0000`);
+      }
+      socket.close();
+    }
     this.setConnected(false);
+  }
+
+  /** Thử kết nối lại ngay (vd: khi người dùng quay lại tab), bỏ qua thời gian chờ backoff. */
+  reconnectNow() {
+    if (this.stopped || this.isConnected) return;
+    if (this.socket && this.socket.readyState === WebSocket.CONNECTING) return;
+    if (this.reconnectTimer) clearTimeout(this.reconnectTimer);
+    this.reconnectTimer = null;
+    this.attempts = 0;
+    this.connect();
   }
 
   /** Đăng ký nhận tin từ một destination. Trả về hàm hủy đăng ký. */
@@ -106,15 +128,22 @@ export class RealtimeClient {
   private connect() {
     if (this.stopped) return;
     const apiBase = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8080/api/v1";
-    const wsBase = apiBase.replace(/\/api\/v1\/?$/, "").replace(/^http/, "ws");
-    const socket = new WebSocket(`${wsBase}/ws-native`);
+    const httpBase = apiBase.replace(/\/api\/v1\/?$/, "");
+    // Mặc định: STOMP qua SockJS (endpoint /ws). SockJS tự chuyển sang xhr-streaming / long-polling
+    // khi mạng hoặc proxy chặn WebSocket. Đặt NEXT_PUBLIC_WS_TRANSPORT=native để dùng WebSocket thuần.
+    const socket: WebSocket = process.env.NEXT_PUBLIC_WS_TRANSPORT === "native"
+      ? new WebSocket(`${httpBase.replace(/^http/, "ws")}/ws-native`)
+      : (new SockJS(`${httpBase}/ws`) as unknown as WebSocket);
     this.buffer = "";
     this.socket = socket;
 
     socket.onopen = () => {
       this.sendFrame("CONNECT", {
         "accept-version": "1.2",
-        "heart-beat": `${HEARTBEAT_MS},${HEARTBEAT_MS}`,
+        // "0,10000": client KHÔNG cam kết gửi heartbeat (Chrome làm chậm timer ở tab nền nên có thể trễ,
+        // khiến server tưởng client đã chết và đóng phiên "Session closed."), nhưng yêu cầu server gửi
+        // heartbeat mỗi 10s để client phát hiện mất kết nối.
+        "heart-beat": `0,${HEARTBEAT_MS}`,
         Authorization: `Bearer ${this.token}`,
       });
     };
@@ -178,17 +207,22 @@ export class RealtimeClient {
       });
     } else if (command === "ERROR") {
       const message = headers.message || body;
-      console.error("STOMP server error:", message);
       // JWT sai/hết hạn: không reconnect vô hạn, chờ người dùng đăng nhập lại (token mới => client mới).
-      if (/UNAUTHORIZED|JWT/i.test(message)) this.stopped = true;
+      if (/UNAUTHORIZED|JWT/i.test(message)) {
+        this.stopped = true;
+        console.warn("Kết nối realtime bị từ chối:", message);
+      } else {
+        // Vd "Session closed.": server đóng phiên -> socket sẽ đóng và client tự kết nối lại.
+        console.warn("Kết nối realtime bị server đóng, đang kết nối lại…", message);
+      }
     }
   }
 
   private startHeartbeat(serverHeader?: string) {
     this.stopHeartbeat();
-    const [sx, sy] = (serverHeader || "0,0").split(",").map(Number);
-    // Client gửi mỗi max(cx, sy); server gửi mỗi max(sx, cy).
-    const sendEvery = sy > 0 ? Math.max(HEARTBEAT_MS, sy) : 0;
+    const [sx] = (serverHeader || "0,0").split(",").map(Number);
+    // Client đã khai báo cx = 0 nên không gửi heartbeat; server gửi mỗi max(sx, cy).
+    const sendEvery = 0;
     this.serverHeartbeatMs = sx > 0 ? Math.max(HEARTBEAT_MS, sx) : 0;
     this.lastServerActivity = Date.now();
     if (!sendEvery && !this.serverHeartbeatMs) return;
@@ -221,7 +255,20 @@ let shared: { token: string; client: RealtimeClient; refs: number } | null = nul
  * Lấy kết nối dùng chung cho token hiện tại. Mỗi lần gọi phải gọi hàm release() trả về khi không dùng nữa.
  * Khi token đổi (đăng nhập lại), kết nối cũ bị đóng và tạo kết nối mới.
  */
+let wakeListenersInstalled = false;
+function installWakeListeners() {
+  if (wakeListenersInstalled || typeof window === "undefined") return;
+  wakeListenersInstalled = true;
+  const wake = () => {
+    if (document.visibilityState === "visible") shared?.client.reconnectNow();
+  };
+  document.addEventListener("visibilitychange", wake);
+  window.addEventListener("online", wake);
+  window.addEventListener("focus", wake);
+}
+
 export function acquireRealtimeClient(token: string): { client: RealtimeClient; release: () => void } {
+  installWakeListeners();
   if (!shared || shared.token !== token) {
     shared?.client.deactivate();
     shared = { token, client: new RealtimeClient(token), refs: 0 };
@@ -252,5 +299,6 @@ export const RealtimeDestinations = {
   notifications: "/user/queue/notifications",
   notificationCount: "/user/queue/notification-count",
   readReceipts: "/user/queue/read-receipts",
+  chatUnread: "/user/queue/chat-unread",
   errors: "/user/queue/errors",
 } as const;

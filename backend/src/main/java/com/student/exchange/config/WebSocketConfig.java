@@ -57,7 +57,10 @@ public class WebSocketConfig implements WebSocketMessageBrokerConfigurer {
     public void registerStompEndpoints(StompEndpointRegistry registry) {
         String[] origins = Arrays.stream(allowedOrigins.split(","))
                 .map(String::trim).filter(StringUtils::hasText).toArray(String[]::new);
-        registry.addEndpoint("/ws", "/ws-native").setAllowedOriginPatterns(origins);
+        // /ws: STOMP qua SockJS (tự chuyển sang xhr-streaming/long-polling nếu mạng chặn WebSocket).
+        registry.addEndpoint("/ws").setAllowedOriginPatterns(origins).withSockJS();
+        // /ws-native: STOMP qua WebSocket thuần (dùng cho công cụ test, Postman...).
+        registry.addEndpoint("/ws-native").setAllowedOriginPatterns(origins);
         // Xử lý tin client gửi lên theo đúng thứ tự trong cùng một phiên; nếu không, các tin gửi liên tiếp
         // chạy song song trên nhiều thread và có thể bị lưu sai thứ tự.
         registry.setPreserveReceiveOrder(true);

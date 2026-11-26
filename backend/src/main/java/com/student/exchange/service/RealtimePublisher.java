@@ -16,6 +16,7 @@ public class RealtimePublisher {
     public static final String QUEUE_MESSAGES = "/queue/messages";
     public static final String QUEUE_NOTIFICATIONS = "/queue/notifications";
     public static final String QUEUE_NOTIFICATION_COUNT = "/queue/notification-count";
+    public static final String QUEUE_CHAT_UNREAD = "/queue/chat-unread";
     public static final String QUEUE_READ_RECEIPTS = "/queue/read-receipts";
     public static final String QUEUE_ERRORS = "/queue/errors";
 

@@ -25,6 +25,14 @@ public interface ChatMessageRepository extends JpaRepository<ChatMessage, Long> 
     @Query("update ChatMessage m set m.read = true where m.conversation.id = :conversationId and m.sender.id <> :userId and m.read = false")
     int markIncomingAsRead(@Param("conversationId") Long conversationId, @Param("userId") Long userId);
 
+    /** Tổng số tin chưa đọc của người dùng trên tất cả cuộc trò chuyện (dấu đỏ ở mục "Tin nhắn"). */
+    @Query("""
+        select count(m) from ChatMessage m
+        where (m.conversation.buyer.id = :userId or m.conversation.seller.id = :userId)
+          and m.sender.id <> :userId and m.read = false
+        """)
+    long countAllUnread(@Param("userId") Long userId);
+
     @Query("select count(m) from ChatMessage m where m.conversation.id = :conversationId and m.sender.id <> :userId and m.read = false")
     long countUnread(@Param("conversationId") Long conversationId, @Param("userId") Long userId);
 }

@@ -41,6 +41,12 @@ public class ChatController {
         return ResponseEntity.ok(ApiResponse.ok(chatService.list(current(principal).getId())));
     }
 
+    /** Tổng số tin nhắn chưa đọc – dùng cho dấu đỏ ở mục "Tin nhắn" trên Navbar. */
+    @GetMapping("/unread-count")
+    public ResponseEntity<ApiResponse<Long>> unreadCount(@AuthenticationPrincipal UserDetails principal) {
+        return ResponseEntity.ok(ApiResponse.ok(chatService.unreadTotal(current(principal).getId())));
+    }
+
     @GetMapping("/conversations/{id}/messages")
     public ResponseEntity<ApiResponse<List<MessageResponse>>> history(
             @PathVariable Long id,

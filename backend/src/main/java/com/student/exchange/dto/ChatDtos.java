@@ -25,6 +25,9 @@ public class ChatDtos {
     /** Gửi qua /user/queue/notification-count để đồng bộ số thông báo chưa đọc giữa các tab/trang. */
     public record UnreadCount(long count) {}
 
+    /** Gửi qua /user/queue/chat-unread: tổng số tin nhắn chưa đọc (hiện dấu đỏ ở mục "Tin nhắn"). */
+    public record ChatUnreadCount(long count) {}
+
     /** Gửi cho người gửi khi người nhận đã đọc tin trong cuộc trò chuyện. */
     public record ReadReceipt(Long conversationId, Long readerId) {}
 }

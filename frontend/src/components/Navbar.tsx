@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/context/AuthContext";
 import NotificationBell from "@/components/NotificationBell";
+import MessagesNavLink from "@/components/chat/MessagesNavLink";
 import {
   UserCheck,
   Shield,
@@ -13,7 +14,6 @@ import {
   User,
   Search,
   ChevronDown,
-  MessageCircle,
 } from "lucide-react";
 
 export default function Navbar() {
@@ -60,7 +60,7 @@ export default function Navbar() {
 
         {/* Actions */}
         <div className="flex items-center gap-3">
-          {user && <><Link href="/chat" className="flex items-center gap-1 rounded-lg px-2 py-2 text-sm font-semibold text-slate-600 hover:bg-blue-50 hover:text-blue-600"><span className="hidden sm:inline">Tin nhắn</span><span className="sm:hidden"><MessageCircle className="h-5 w-5" /></span></Link><NotificationBell /></>}
+          {user && <><MessagesNavLink /><NotificationBell /></>}
           {user ? (
             <div className="relative">
               <button

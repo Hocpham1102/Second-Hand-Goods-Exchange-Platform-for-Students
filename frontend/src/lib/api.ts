@@ -231,6 +231,8 @@ export const chatApi = {
   },
   markRead: (conversationId: number) =>
     request<void>(`/chat/conversations/${conversationId}/read`, { method: "PUT" }),
+  /** Tổng số tin nhắn chưa đọc. */
+  unreadCount: () => request<number>("/chat/unread-count"),
 };
 
 export const notificationApi = {

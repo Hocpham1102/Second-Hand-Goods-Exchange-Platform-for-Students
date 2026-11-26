@@ -6,6 +6,7 @@ import { MessageCircle, Send, ArrowLeft, Loader2, RotateCw } from "lucide-react"
 import { useAuth } from "@/context/AuthContext";
 import { chatApi, ChatConversation, ChatError, ChatMessage, ReadReceipt } from "@/lib/api";
 import { acquireRealtimeClient, RealtimeClient, RealtimeDestinations } from "@/lib/realtime";
+import QuickReplies from "@/components/chat/QuickReplies";
 
 const PAGE_SIZE = 50;
 const SEND_TIMEOUT_MS = 10000;
@@ -53,7 +54,6 @@ function ChatPageInner() {
   const [errorText, setErrorText] = useState<string | null>(null);
 
   const clientRef = useRef<RealtimeClient | null>(null);
-  const bottomRef = useRef<HTMLDivElement>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
   const selectedRef = useRef<ChatConversation | null>(null);
   const conversationsRef = useRef<ChatConversation[]>([]);
@@ -294,7 +294,9 @@ function ChatPageInner() {
   }, [markConversationRead]);
 
   useEffect(() => {
-    if (scrollToBottomRef.current) bottomRef.current?.scrollIntoView({ behavior: "smooth" });
+    // Chỉ cuộn khung tin nhắn, không dùng scrollIntoView (sẽ cuộn cả trang và che mất tiêu đề).
+    const container = scrollRef.current;
+    if (scrollToBottomRef.current && container) container.scrollTo({ top: container.scrollHeight, behavior: "smooth" });
   }, [messages]);
 
   const startByStudentCode = async () => {
@@ -332,8 +334,13 @@ function ChatPageInner() {
 
   const sendMessage = (event: FormEvent) => {
     event.preventDefault();
-    const content = text.trim();
-    if (!content || !selected || !socketReady || !user) return;
+    if (sendContent(text)) setText("");
+  };
+
+  /** Gửi một nội dung (từ ô nhập hoặc mẫu câu hỏi nhanh). Trả về true nếu đã gửi. */
+  const sendContent = (raw: string) => {
+    const content = raw.trim();
+    if (!content || !selected || !socketReady || !user) return false;
     const optimistic: ChatMessage = {
       id: nextTempId(), conversationId: selected.id, senderId: user.id,
       senderName: user.fullName, content, read: false, createdAt: new Date().toISOString(),
@@ -341,9 +348,9 @@ function ChatPageInner() {
     };
     scrollToBottomRef.current = true;
     setMessages((old) => [...old, optimistic]);
-    setText("");
     setErrorText(null);
     publishMessage(optimistic);
+    return true;
   };
 
   const retry = (message: ChatMessage) => {
@@ -377,11 +384,14 @@ function ChatPageInner() {
               <button key={conversation.id} onClick={() => void openConversation(conversation)}
                 className={`w-full border-b border-slate-100 p-4 text-left hover:bg-blue-50 ${selected?.id === conversation.id ? "bg-blue-50" : ""}`}>
                 <div className="flex items-center justify-between gap-2">
-                  <span className="font-semibold text-slate-800">{conversation.otherUserName}</span>
-                  {conversation.unreadCount > 0 && <span className="rounded-full bg-blue-600 px-2 py-0.5 text-xs text-white">{conversation.unreadCount}</span>}
+                  <span className={`flex items-center gap-1.5 text-slate-800 ${conversation.unreadCount > 0 ? "font-bold" : "font-semibold"}`}>
+                    {conversation.unreadCount > 0 && <span className="h-2 w-2 shrink-0 rounded-full bg-rose-600" />}
+                    {conversation.otherUserName}
+                  </span>
+                  {conversation.unreadCount > 0 && <span className="min-w-[20px] rounded-full bg-rose-600 px-1.5 py-0.5 text-center text-xs font-bold text-white">{conversation.unreadCount > 99 ? "99+" : conversation.unreadCount}</span>}
                 </div>
                 {conversation.productTitle && <p className="mt-1 truncate text-xs text-blue-600">Sản phẩm: {conversation.productTitle}</p>}
-                <p className="mt-1 truncate text-sm text-slate-500">{conversation.lastMessage || "Bắt đầu cuộc trò chuyện"}</p>
+                <p className={`mt-1 truncate text-sm ${conversation.unreadCount > 0 ? "font-semibold text-slate-900" : "text-slate-500"}`}>{conversation.lastMessage || "Bắt đầu cuộc trò chuyện"}</p>
               </button>
             ))}
         </aside>
@@ -412,13 +422,13 @@ function ChatPageInner() {
                   {message.id === lastSeenOwnId && <span className="mt-0.5 text-[10px] text-slate-400">Đã xem</span>}
                 </div>;
               })}
-              <div ref={bottomRef} />
             </div>
             {errorText && <div className="flex items-center justify-between border-t bg-rose-50 px-4 py-2 text-xs text-rose-700">
               <span>{errorText}</span>
               <button onClick={() => setErrorText(null)} className="ml-2 font-semibold">Đóng</button>
             </div>}
-            <form onSubmit={sendMessage} className="flex gap-2 border-t p-3">
+            <QuickReplies forProduct={!!selected.productId} disabled={!socketReady} onPick={(reply) => { sendContent(reply); }} />
+            <form onSubmit={sendMessage} className="flex gap-2 p-3">
               <input value={text} onChange={(e) => setText(e.target.value)} maxLength={5000} placeholder={socketReady ? "Nhập tin nhắn..." : "Đang kết nối lại…"} className="min-w-0 flex-1 rounded-xl border border-slate-300 px-4 py-3 text-sm outline-none focus:border-blue-500" />
               <button disabled={!text.trim() || !socketReady} className="flex items-center gap-2 rounded-xl bg-blue-600 px-4 text-sm font-semibold text-white hover:bg-blue-700 disabled:opacity-50"><Send className="h-4 w-4" /><span className="hidden sm:inline">Gửi</span></button>
             </form>

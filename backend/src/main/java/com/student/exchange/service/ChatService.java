@@ -104,6 +104,11 @@ public class ChatService {
         return ordered.stream().map(m -> toMessage(m, null)).toList();
     }
 
+    @Transactional(readOnly = true)
+    public long unreadTotal(Long userId) {
+        return messages.countAllUnread(userId);
+    }
+
     @Transactional
     public void markRead(Long conversationId, User reader) {
         Conversation c = accessible(conversationId, reader.getId());
@@ -115,6 +120,9 @@ public class ChatService {
         if (updated > 0) {
             realtime.toUser(otherCode, RealtimePublisher.QUEUE_READ_RECEIPTS,
                     new ReadReceipt(c.getId(), reader.getId()));
+            // Đồng bộ dấu đỏ "Tin nhắn" ở mọi tab của người đọc.
+            realtime.toUser(reader.getStudentCode(), RealtimePublisher.QUEUE_CHAT_UNREAD,
+                    new ChatUnreadCount(messages.countAllUnread(reader.getId())));
         }
     }
 
@@ -138,6 +146,10 @@ public class ChatService {
         realtime.toUser(recipient.getStudentCode(), RealtimePublisher.QUEUE_MESSAGES, toMessage(saved, null));
         MessageResponse own = toMessage(saved, clientId);
         realtime.toUser(sender.getStudentCode(), RealtimePublisher.QUEUE_MESSAGES, own);
+
+        // Cập nhật dấu đỏ "Tin nhắn" của người nhận (đếm sau khi đã lưu tin mới trong cùng transaction).
+        realtime.toUser(recipient.getStudentCode(), RealtimePublisher.QUEUE_CHAT_UNREAD,
+                new ChatUnreadCount(messages.countAllUnread(recipient.getId())));
 
         notificationService.notifyNewMessage(recipient, sender, c.getId());
         return own;
