@@ -40,6 +40,17 @@ public class SecurityConfig {
         http
                 .csrf(AbstractHttpConfigurer::disable)
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
+                .exceptionHandling(errors -> errors
+                        .authenticationEntryPoint((request, response, exception) -> {
+                            response.setStatus(401);
+                            response.setContentType("application/json;charset=UTF-8");
+                            response.getWriter().write("{\"success\":false,\"message\":\"Vui lòng đăng nhập\",\"data\":null}");
+                        })
+                        .accessDeniedHandler((request, response, exception) -> {
+                            response.setStatus(403);
+                            response.setContentType("application/json;charset=UTF-8");
+                            response.getWriter().write("{\"success\":false,\"message\":\"Bạn không có quyền thực hiện thao tác này\",\"data\":null}");
+                        }))
                 .authorizeHttpRequests(auth -> auth
                         // Public endpoints
                         .requestMatchers(
@@ -52,10 +63,8 @@ public class SecurityConfig {
                         ).permitAll()
                         // Public GET endpoints for browsing products & categories
                         .requestMatchers(HttpMethod.GET, "/api/v1/products/**").permitAll()
-                        // Admin endpoints
-                        .requestMatchers("/api/v1/admin/**").hasAuthority("ROLE_ADMIN")
-                        // User profile endpoints
-                        .requestMatchers("/api/v1/users/**").authenticated()
+                        .requestMatchers(HttpMethod.GET, "/api/v1/categories/**").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/api/v1/users/*/trust", "/api/v1/users/*/reviews").permitAll()
                         // Any other request must be authenticated
                         .anyRequest().authenticated()
                 )
