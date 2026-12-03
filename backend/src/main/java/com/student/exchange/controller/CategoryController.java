@@ -11,8 +11,7 @@ import lombok.AllArgsConstructor;
 import lombok.Data;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
-import org.springframework.security.core.userdetails.UserDetails;
-import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
@@ -38,12 +37,9 @@ public class CategoryController {
     }
 
     @PostMapping
+    @PreAuthorize("hasAuthority('ROLE_ADMIN')")
     @Operation(summary = "Tạo danh mục")
-    public ResponseEntity<ApiResponse<Category>> createCategory(
-            @Valid @RequestBody CategoryRequest request,
-            @AuthenticationPrincipal UserDetails userDetails
-    ) {
-        requireAuthentication(userDetails);
+    public ResponseEntity<ApiResponse<Category>> createCategory(@Valid @RequestBody CategoryRequest request) {
         if (categoryRepository.findBySlug(request.getSlug()).isPresent()) {
             throw new IllegalArgumentException("Slug danh mục đã tồn tại");
         }
@@ -57,13 +53,12 @@ public class CategoryController {
     }
 
     @PutMapping("/{id}")
+    @PreAuthorize("hasAuthority('ROLE_ADMIN')")
     @Operation(summary = "Cập nhật danh mục")
     public ResponseEntity<ApiResponse<Category>> updateCategory(
             @PathVariable Long id,
-            @Valid @RequestBody CategoryRequest request,
-            @AuthenticationPrincipal UserDetails userDetails
+            @Valid @RequestBody CategoryRequest request
     ) {
-        requireAuthentication(userDetails);
         Category category = findCategory(id);
         categoryRepository.findBySlug(request.getSlug()).ifPresent(existing -> {
             if (!existing.getId().equals(id)) {
@@ -78,12 +73,9 @@ public class CategoryController {
     }
 
     @DeleteMapping("/{id}")
+    @PreAuthorize("hasAuthority('ROLE_ADMIN')")
     @Operation(summary = "Xóa danh mục")
-    public ResponseEntity<ApiResponse<Void>> deleteCategory(
-            @PathVariable Long id,
-            @AuthenticationPrincipal UserDetails userDetails
-    ) {
-        requireAuthentication(userDetails);
+    public ResponseEntity<ApiResponse<Void>> deleteCategory(@PathVariable Long id) {
         categoryRepository.delete(findCategory(id));
         return ResponseEntity.ok(ApiResponse.ok("Xóa danh mục thành công", null));
     }
@@ -91,12 +83,6 @@ public class CategoryController {
     private Category findCategory(Long id) {
         return categoryRepository.findById(id)
                 .orElseThrow(() -> new IllegalArgumentException("Không tìm thấy danh mục với id: " + id));
-    }
-
-    private void requireAuthentication(UserDetails userDetails) {
-        if (userDetails == null) {
-            throw new org.springframework.security.authentication.AuthenticationCredentialsNotFoundException("Vui lòng đăng nhập");
-        }
     }
 
     @Data
