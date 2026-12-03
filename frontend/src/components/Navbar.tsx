@@ -4,16 +4,16 @@ import React, { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/context/AuthContext";
+import NotificationBell from "@/components/NotificationBell";
+import MessagesNavLink from "@/components/chat/MessagesNavLink";
 import {
   UserCheck,
   Shield,
   Star,
   LogOut,
   User,
-  PlusCircle,
   Search,
   ChevronDown,
-  Sparkles,
 } from "lucide-react";
 
 export default function Navbar() {
@@ -60,6 +60,7 @@ export default function Navbar() {
 
         {/* Actions */}
         <div className="flex items-center gap-3">
+          {user && <><MessagesNavLink /><NotificationBell /></>}
           {user ? (
             <div className="relative">
               <button

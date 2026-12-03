@@ -50,6 +50,171 @@ export async function api<T>(
   }
   return body.data as T;
 }
-export const json = (value: unknown) => JSON.stringify(value);
-export const errorMessage = (error: unknown) =>
-  error instanceof Error ? error.message : "Đã xảy ra lỗi. Vui lòng thử lại.";
+
+export const authApi = {
+  login: async (credentials: { studentCode: string; password: string }) => {
+    return request<AuthUser>("/auth/login", {
+      method: "POST",
+      body: JSON.stringify(credentials),
+    });
+  },
+
+  register: async (data: {
+    studentCode: string;
+    password: string;
+    fullName: string;
+    email?: string;
+    phone?: string;
+    universityName?: string;
+    campus?: string;
+  }) => {
+    return request<AuthUser>("/auth/register", {
+      method: "POST",
+      body: JSON.stringify(data),
+    });
+  },
+
+  getMe: async () => {
+    return request<AuthUser>("/auth/me");
+  },
+};
+
+export const userApi = {
+  getProfile: async () => {
+    return request<UserProfile>("/users/me");
+  },
+
+  updateProfile: async (data: {
+    fullName: string;
+    email?: string;
+    phone?: string;
+    universityName?: string;
+    campus?: string;
+    avatarUrl?: string;
+  }) => {
+    return request<UserProfile>("/users/me", {
+      method: "PUT",
+      body: JSON.stringify(data),
+    });
+  },
+
+  changePassword: async (data: { currentPassword: string; newPassword: string }) => {
+    return request<null>("/users/me/password", {
+      method: "PUT",
+      body: JSON.stringify(data),
+    });
+  },
+};
+
+export const adminApi = {
+  getStats: async () => {
+    return request<AdminStats>("/admin/stats");
+  },
+
+  getUsers: async (params?: {
+    keyword?: string;
+    status?: string;
+    role?: string;
+    page?: number;
+    size?: number;
+  }) => {
+    const searchParams = new URLSearchParams();
+    if (params?.keyword) searchParams.append("keyword", params.keyword);
+    if (params?.status) searchParams.append("status", params.status);
+    if (params?.role) searchParams.append("role", params.role);
+    if (params?.page !== undefined) searchParams.append("page", params.page.toString());
+    if (params?.size !== undefined) searchParams.append("size", params.size.toString());
+
+    return request<PageResponse<AdminUser>>(`/admin/users?${searchParams.toString()}`);
+  },
+
+  updateUserStatus: async (userId: number, status: "ACTIVE" | "LOCKED", reason?: string) => {
+    return request<AdminUser>(`/admin/users/${userId}/status`, {
+      method: "PUT",
+      body: JSON.stringify({ status, reason }),
+    });
+  },
+
+  toggleVerifyUser: async (userId: number) => {
+    return request<AdminUser>(`/admin/users/${userId}/verify`, {
+      method: "PUT",
+    });
+  },
+};
+
+
+export interface ChatConversation {
+  id: number;
+  otherUserId: number;
+  otherUserName: string;
+  otherAvatarUrl: string | null;
+  productId: number | null;
+  productTitle: string | null;
+  lastMessage: string | null;
+  updatedAt: string;
+  unreadCount: number;
+}
+
+export interface ChatMessage {
+  id: number;
+  conversationId: number;
+  senderId: number;
+  senderName: string;
+  content: string;
+  read: boolean;
+  createdAt: string;
+  /** Mã tạm do client sinh khi gửi, server trả lại để thay tin "đang gửi" bằng tin thật. */
+  clientId?: string | null;
+  /** Chỉ dùng ở client: trạng thái của tin đang gửi. */
+  status?: "sending" | "failed";
+}
+
+export interface ChatError {
+  clientId: string | null;
+  conversationId: number | null;
+  message: string;
+}
+
+export interface ReadReceipt {
+  conversationId: number;
+  readerId: number;
+}
+
+export interface AppNotification {
+  id: number;
+  type: string;
+  content: string;
+  senderId: number | null;
+  senderName: string | null;
+  referenceId: number | null;
+  read: boolean;
+  createdAt: string;
+}
+
+export const chatApi = {
+  conversations: () => request<ChatConversation[]>("/chat/conversations"),
+  startConversation: (data: { otherUserId?: number; productId?: number; otherStudentCode?: string }) =>
+    request<ChatConversation>("/chat/conversations", {
+      method: "POST",
+      body: JSON.stringify(data),
+    }),
+  messages: (conversationId: number, options?: { before?: number; size?: number }) => {
+    const params = new URLSearchParams();
+    if (options?.before) params.set("before", String(options.before));
+    if (options?.size) params.set("size", String(options.size));
+    const query = params.toString();
+    return request<ChatMessage[]>(`/chat/conversations/${conversationId}/messages${query ? `?${query}` : ""}`);
+  },
+  markRead: (conversationId: number) =>
+    request<void>(`/chat/conversations/${conversationId}/read`, { method: "PUT" }),
+  /** Tổng số tin nhắn chưa đọc. */
+  unreadCount: () => request<number>("/chat/unread-count"),
+};
+
+export const notificationApi = {
+  list: () => request<AppNotification[]>("/notifications"),
+  unreadCount: () => request<number>("/notifications/unread-count"),
+  markRead: (id: number) =>
+    request<AppNotification>(`/notifications/${id}/read`, { method: "PUT" }),
+  markAllRead: () => request<void>("/notifications/read-all", { method: "PUT" }),
+};

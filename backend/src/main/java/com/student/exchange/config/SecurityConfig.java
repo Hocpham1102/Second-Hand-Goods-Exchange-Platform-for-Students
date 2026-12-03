@@ -59,6 +59,8 @@ public class SecurityConfig {
                                 "/swagger-ui.html",
                                 "/api/v1/health",
                                 "/api/v1/auth/**",
+                                "/ws", "/ws/**",
+                                "/ws-native", "/ws-native/**",
                                 "/uploads/**"
                         ).permitAll()
                         // Public GET endpoints for browsing products & categories
