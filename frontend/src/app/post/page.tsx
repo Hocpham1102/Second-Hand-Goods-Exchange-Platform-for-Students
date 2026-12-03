@@ -1,57 +1,201 @@
 "use client";
-
-import { ChangeEvent, FormEvent, useEffect, useState } from "react";
-import Link from "next/link";
-import { ArrowLeft, ImagePlus, X, RefreshCw } from "lucide-react";
-import { Category, createProduct, getCategories, uploadImage, imageUrl } from "@/lib/api";
+import { useState } from "react";
+import { useRouter } from "next/navigation";
+import { RequireAuth } from "@/components/auth/AuthProvider";
+import { Notice } from "@/components/ui";
+import { api, errorMessage, json } from "@/lib/api";
+import { useApi } from "@/lib/use-api";
+import type { Product } from "@/lib/types";
 
 export default function PostPage() {
-  const [categories, setCategories] = useState<Category[]>([]);
-  const [title, setTitle] = useState("");
-  const [description, setDescription] = useState("");
-  const [price, setPrice] = useState("");
-  const [isExchange, setIsExchange] = useState(false);
-  const [exchangeTarget, setExchangeTarget] = useState("");
-  const [itemCondition, setItemCondition] = useState("Còn tốt");
-  const [campusLocation, setCampusLocation] = useState("");
-  const [categoryId, setCategoryId] = useState("");
-  const [imageUrls, setImageUrls] = useState<string[]>([]);
-  const [uploading, setUploading] = useState(false);
-  const [submitting, setSubmitting] = useState(false);
-  const [message, setMessage] = useState("");
+  return (
+    <main className="page-wrap max-w-3xl">
+      <h1 className="text-2xl font-bold">Đăng món đồ của bạn</h1>
+      <p className="mb-6 mt-2 text-sm text-slate-500">
+        Bổ sung vào kho cá nhân để bán hoặc dùng trong đề nghị đổi đồ.
+      </p>
+      <RequireAuth>
+        <PostForm />
+      </RequireAuth>
+    </main>
+  );
+}
+function PostForm() {
+  const categories = useApi<{ id: number; name: string }[]>("/categories");
+  const router = useRouter();
+  const [exchange, setExchange] = useState(true);
+  const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-
-  useEffect(() => { getCategories().then(setCategories).catch(e => setError(e.message)); }, []);
-
-  async function handleImages(e: ChangeEvent<HTMLInputElement>) {
-    const files = Array.from(e.target.files || []).slice(0, 6 - imageUrls.length);
-    if (!files.length) return;
-    setUploading(true); setError("");
+  async function submit(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const form = new FormData(event.currentTarget);
+    setBusy(true);
+    setError("");
     try {
-      const urls: string[] = [];
+      const images: string[] = [];
+      const files = form
+        .getAll("images")
+        .filter((file): file is File => file instanceof File && file.size > 0);
+      if (files.length > 5) throw new Error("Chỉ chọn tối đa 5 ảnh.");
       for (const file of files) {
-        if (!file.type.startsWith("image/")) throw new Error("Chỉ được chọn file hình ảnh");
-        if (file.size > 10 * 1024 * 1024) throw new Error("Mỗi ảnh tối đa 10MB");
-        const result = await uploadImage(file);
-        urls.push(result.url);
+        if (!file.type.startsWith("image/") || file.size > 10 * 1024 * 1024)
+          throw new Error("Mỗi ảnh phải có dung lượng tối đa 10 MB.");
+        const upload = new FormData();
+        upload.set("file", file);
+        const result = await api<{ url: string }>("/upload", {
+          method: "POST",
+          body: upload,
+        });
+        images.push(result.url);
       }
-      setImageUrls(prev => [...prev, ...urls]);
-    } catch (e) { setError(e instanceof Error ? e.message : "Upload ảnh thất bại"); }
-    finally { setUploading(false); e.target.value = ""; }
+      const price = String(form.get("price") || "");
+      const product = await api<Product>("/products", {
+        method: "POST",
+        body: json({
+          title: form.get("title"),
+          description: form.get("description"),
+          price: price ? Number(price) : null,
+          categoryId: Number(form.get("categoryId")),
+          isExchange: exchange,
+          exchangeTarget: form.get("exchangeTarget"),
+          itemCondition: form.get("itemCondition"),
+          campusLocation: form.get("campusLocation"),
+          imageUrls: images,
+        }),
+      });
+      router.push(`/products/${product.id}`);
+    } catch (error) {
+      setError(errorMessage(error));
+    } finally {
+      setBusy(false);
+    }
   }
-
-  async function submit(e: FormEvent) {
-    e.preventDefault(); setError(""); setMessage("");
-    if (!categoryId) return setError("Vui lòng chọn danh mục");
-    if (isExchange && !exchangeTarget.trim()) return setError("Vui lòng nhập món đồ muốn đổi");
-    setSubmitting(true);
-    try {
-      await createProduct({ title, description, price: price ? Number(price) : null, isExchange, exchangeTarget: isExchange ? exchangeTarget : null, itemCondition, campusLocation, categoryId: Number(categoryId), imageUrls });
-      setMessage("Đăng tin thành công. Bạn có thể vào Chợ đồ cũ để xem bài đăng.");
-      setTitle(""); setDescription(""); setPrice(""); setExchangeTarget(""); setCampusLocation(""); setImageUrls([]);
-    } catch (e) { setError(e instanceof Error ? e.message : "Đăng tin thất bại. Hãy kiểm tra bạn đã đăng nhập chưa."); }
-    finally { setSubmitting(false); }
-  }
-
-  return <div className="min-h-screen bg-slate-50"><header className="bg-white border-b"><div className="max-w-4xl mx-auto px-4 h-16 flex items-center"><Link href="/" className="text-sm font-semibold"><ArrowLeft className="inline w-4 h-4 mr-1" /> Trang chủ</Link></div></header><main className="max-w-4xl mx-auto px-4 py-8"><div className="bg-white border rounded-2xl p-6 md:p-8"><h1 className="text-2xl font-bold">Đăng tin bán / đổi đồ</h1><p className="mt-1 text-sm text-slate-500">Điền đầy đủ thông tin để sinh viên khác dễ tìm thấy món đồ của bạn.</p>{error && <div className="mt-5 p-3 rounded-lg bg-red-50 text-red-700 text-sm">{error}</div>}{message && <div className="mt-5 p-3 rounded-lg bg-emerald-50 text-emerald-700 text-sm">{message}</div>}<form onSubmit={submit} className="mt-6 space-y-5"><div><label className="block text-sm font-semibold mb-1">Tên món đồ *</label><input required value={title} onChange={e => setTitle(e.target.value)} className="w-full p-3 border rounded-lg" placeholder="Ví dụ: Giáo trình Cấu trúc dữ liệu" /></div><div className="grid md:grid-cols-2 gap-4"><div><label className="block text-sm font-semibold mb-1">Danh mục *</label><select required value={categoryId} onChange={e => setCategoryId(e.target.value)} className="w-full p-3 border rounded-lg"><option value="">Chọn danh mục</option>{categories.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</select></div><div><label className="block text-sm font-semibold mb-1">Tình trạng</label><select value={itemCondition} onChange={e => setItemCondition(e.target.value)} className="w-full p-3 border rounded-lg"><option>Mới 100%</option><option>Mới 95%</option><option>Còn tốt</option><option>Đã qua sử dụng</option></select></div></div><div className="grid md:grid-cols-2 gap-4"><div><label className="block text-sm font-semibold mb-1">Giá bán (VNĐ)</label><input type="number" min="0" value={price} onChange={e => setPrice(e.target.value)} className="w-full p-3 border rounded-lg" placeholder="Để trống nếu thỏa thuận" /></div><div><label className="block text-sm font-semibold mb-1">Campus / KTX</label><input value={campusLocation} onChange={e => setCampusLocation(e.target.value)} className="w-full p-3 border rounded-lg" placeholder="Ví dụ: KTX Khu A" /></div></div><label className="flex items-center gap-2 p-3 rounded-lg border cursor-pointer"><input type="checkbox" checked={isExchange} onChange={e => setIsExchange(e.target.checked)} /><RefreshCw className="w-4 h-4 text-emerald-600" /><span className="text-sm font-semibold">Tôi muốn trao đổi (Barter)</span></label>{isExchange && <div><label className="block text-sm font-semibold mb-1">Muốn đổi lấy *</label><input required value={exchangeTarget} onChange={e => setExchangeTarget(e.target.value)} className="w-full p-3 border rounded-lg" placeholder="Ví dụ: Giáo trình Cơ sở dữ liệu" /></div>}<div><label className="block text-sm font-semibold mb-1">Mô tả</label><textarea value={description} onChange={e => setDescription(e.target.value)} rows={5} className="w-full p-3 border rounded-lg" placeholder="Mô tả tình trạng, phụ kiện, cách giao nhận..." /></div><div><label className="block text-sm font-semibold mb-2">Ảnh sản phẩm (tối đa 6 ảnh, 10MB/ảnh)</label><div className="flex flex-wrap gap-3">{imageUrls.map((url, i) => <div key={url} className="relative w-24 h-24"><img src={url.startsWith("http") ? url : imageUrl(url)} alt="" className="w-full h-full object-cover rounded-lg border" /><button type="button" onClick={() => setImageUrls(prev => prev.filter((_, index) => index !== i))} className="absolute -right-2 -top-2 bg-red-600 text-white rounded-full p-1"><X className="w-3 h-3" /></button></div>)}{imageUrls.length < 6 && <label className="w-24 h-24 border-2 border-dashed rounded-lg flex flex-col items-center justify-center text-slate-400 cursor-pointer"><ImagePlus /><span className="text-xs mt-1">Thêm ảnh</span><input type="file" accept="image/*" multiple hidden onChange={handleImages} /></label>}</div>{uploading && <p className="mt-2 text-sm text-blue-600">Đang upload ảnh...</p>}</div><button disabled={submitting || uploading} className="w-full py-3 rounded-lg bg-blue-600 hover:bg-blue-700 text-white font-bold disabled:opacity-50">{submitting ? "Đang đăng..." : "Đăng tin"}</button></form></div></main></div>;
+  return (
+    <form onSubmit={submit} className="panel space-y-5">
+      {error && <Notice>{error}</Notice>}
+      <label className="field-label">
+        Tên món đồ
+        <input
+          name="title"
+          required
+          maxLength={255}
+          className="field"
+          placeholder="Ví dụ: Giáo trình Cơ sở dữ liệu"
+        />
+      </label>
+      <label className="field-label">
+        Mô tả
+        <textarea
+          name="description"
+          rows={4}
+          maxLength={5000}
+          className="field"
+          placeholder="Tình trạng sử dụng, lỗi nếu có, phụ kiện đi kèm…"
+        />
+      </label>
+      {categories.error && (
+        <Notice>
+          {categories.error}
+          <button
+            type="button"
+            onClick={categories.reload}
+            className="ml-2 underline"
+          >
+            Thử lại
+          </button>
+        </Notice>
+      )}
+      <div className="grid gap-4 sm:grid-cols-2">
+        <label className="field-label">
+          Danh mục
+          <select name="categoryId" required className="field" defaultValue="">
+            <option disabled value="">
+              {categories.loading ? "Đang tải…" : "Chọn danh mục"}
+            </option>
+            {categories.data?.map((item) => (
+              <option key={item.id} value={item.id}>
+                {item.name}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="field-label">
+          Tình trạng
+          <input
+            name="itemCondition"
+            required
+            maxLength={255}
+            className="field"
+            placeholder="Ví dụ: Còn tốt 95%"
+          />
+        </label>
+      </div>
+      <label className="flex items-center gap-2 text-sm font-semibold">
+        <input
+          type="checkbox"
+          checked={exchange}
+          onChange={(event) => setExchange(event.target.checked)}
+        />
+        Tôi nhận đề nghị đổi đồ
+      </label>
+      {exchange && (
+        <label className="field-label">
+          Món đồ mong muốn nhận
+          <input
+            name="exchangeTarget"
+            maxLength={255}
+            className="field"
+            placeholder="Ví dụ: Giáo trình môn khác, dụng cụ học tập…"
+          />
+        </label>
+      )}
+      <label className="field-label">
+        Giá bán (đồng)
+        {exchange && (
+          <span className="font-normal text-slate-500">
+            {" "}
+            · Để trống nếu chỉ trao đổi
+          </span>
+        )}
+        <input
+          name="price"
+          type="number"
+          min="0"
+          max="9999999999.99"
+          step="0.01"
+          required={!exchange}
+          className="field"
+        />
+      </label>
+      <label className="field-label">
+        Khu vực / địa điểm giao nhận
+        <input
+          name="campusLocation"
+          required
+          maxLength={255}
+          className="field"
+          placeholder="Sảnh KTX Khu A, thư viện trường…"
+        />
+      </label>
+      <label className="field-label">
+        Ảnh món đồ
+        <input
+          name="images"
+          type="file"
+          accept="image/*"
+          multiple
+          className="field"
+        />
+        <span className="mt-1 block text-xs font-normal text-slate-500">
+          Tối đa 5 ảnh, mỗi ảnh không quá 10 MB.
+        </span>
+      </label>
+      <button
+        disabled={busy || !categories.data?.length}
+        className="btn-primary w-full"
+      >
+        {busy ? "Đang tải ảnh và đăng tin…" : "Đăng món đồ"}
+      </button>
+    </form>
+  );
 }
