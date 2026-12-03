@@ -1,6 +1,7 @@
 package com.student.exchange.dto;
 
 import com.student.exchange.entity.ProductStatus;
+import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import lombok.AllArgsConstructor;
@@ -24,15 +25,39 @@ public class ProductDtos {
 
         private String description;
 
+        @DecimalMin(value = "0", message = "Giá không được âm")
         private BigDecimal price;
 
         @Builder.Default
         private Boolean isExchange = false;
 
         private String exchangeTarget;
-
         private String itemCondition;
+        private String campusLocation;
 
+        @NotNull(message = "Danh mục không được để trống")
+        private Long categoryId;
+
+        private List<String> imageUrls;
+    }
+
+    @Data
+    @Builder
+    @NoArgsConstructor
+    @AllArgsConstructor
+    public static class ProductUpdateRequest {
+        @NotBlank(message = "Tiêu đề không được để trống")
+        private String title;
+        private String description;
+
+        @DecimalMin(value = "0", message = "Giá không được âm")
+        private BigDecimal price;
+
+        @Builder.Default
+        private Boolean isExchange = false;
+
+        private String exchangeTarget;
+        private String itemCondition;
         private String campusLocation;
 
         @NotNull(message = "Danh mục không được để trống")
