@@ -25,12 +25,17 @@ public interface ProductRepository extends JpaRepository<Product, Long> {
     Page<Product> findByStatus(ProductStatus status, Pageable pageable);
     int countBySeller(com.student.exchange.entity.User seller);
 
-    @Query("SELECT p FROM Product p WHERE p.status = :status " +
-           "AND (CAST(:keyword AS string) IS NULL OR LOWER(p.title) LIKE LOWER(CONCAT('%', CAST(:keyword AS string), '%')) " +
-           "     OR LOWER(p.description) LIKE LOWER(CONCAT('%', CAST(:keyword AS string), '%'))) " +
-           "AND (:categoryId IS NULL OR p.category.id = :categoryId) " +
-           "AND (CAST(:campus AS string) IS NULL OR LOWER(p.campusLocation) LIKE LOWER(CONCAT('%', CAST(:campus AS string), '%'))) " +
-           "AND (:isExchange IS NULL OR p.isExchange = :isExchange)")
+    @Query("SELECT p FROM Product p " +
+           "JOIN FETCH p.seller s " +
+           "JOIN FETCH p.category c " +
+           "WHERE p.status = :status " +
+           "AND (LOWER(p.title) LIKE LOWER(CONCAT('%', :keyword, '%')) " +
+           "     OR LOWER(COALESCE(p.description, '')) LIKE LOWER(CONCAT('%', :keyword, '%'))) " +
+           "AND (:categoryId IS NULL OR c.id = :categoryId) " +
+           "AND LOWER(COALESCE(p.campusLocation, '')) LIKE LOWER(CONCAT('%', :campus, '%')) " +
+           "AND (:isExchange IS NULL OR p.isExchange = :isExchange) " +
+           "AND (:minPrice IS NULL OR p.price >= :minPrice) " +
+           "AND (:maxPrice IS NULL OR p.price <= :maxPrice)")
     Page<Product> searchProducts(
             @Param("status") ProductStatus status,
             @Param("keyword") String keyword,

@@ -33,6 +33,7 @@ public class ProductDtos {
         private String description;
 
         @DecimalMin("0") @DecimalMax("9999999999.99")
+        @DecimalMin(value = "0", message = "Giá không được âm")
         private BigDecimal price;
 
         @Builder.Default
@@ -50,6 +51,24 @@ public class ProductDtos {
 
         private List<String> imageUrls;
     }
+
+    @Data
+    @Builder
+    @NoArgsConstructor
+    @AllArgsConstructor
+    public static class ProductUpdateRequest {
+        @NotBlank(message = "Tiêu đề không được để trống")
+        private String title;
+        private String description;
+
+        @DecimalMin(value = "0", message = "Giá không được âm")
+        private BigDecimal price;
+
+        @Builder.Default
+        private Boolean isExchange = false;
+
+        private String exchangeTarget;
+        private String itemCondition;
 
         @Size(max = 255)
         private String campusLocation;

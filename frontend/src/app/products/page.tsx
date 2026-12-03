@@ -1,6 +1,6 @@
 "use client";
 
-import { FormEvent, useEffect, useState } from "react";
+import { FormEvent, Suspense, useEffect, useState } from "react";
 import Link from "next/link";
 import { Search, MapPin, RefreshCw, Star, Tag } from "lucide-react";
 import { useSearchParams } from "next/navigation";
@@ -9,6 +9,14 @@ import { Category, Product, getCategories, getProducts, imageUrl } from "@/lib/a
 function money(value?: number | null) { return value == null ? "Thỏa thuận" : `${value.toLocaleString("vi-VN")} đ`; }
 
 export default function ProductsPage() {
+  return (
+    <Suspense fallback={<div className="min-h-screen bg-slate-50 flex items-center justify-center">Đang tải...</div>}>
+      <ProductsContent />
+    </Suspense>
+  );
+}
+
+function ProductsContent() {
   const searchParams = useSearchParams();
   const [categories, setCategories] = useState<Category[]>([]);
   const [products, setProducts] = useState<Product[]>([]);

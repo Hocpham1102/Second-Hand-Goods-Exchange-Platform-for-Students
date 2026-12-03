@@ -1,9 +1,14 @@
+"use client";
+
+import { useParams } from "next/navigation";
 import { ProductDetail } from "@/components/ProductDetail";
-export default async function Page({
-  params,
-}: {
-  params: Promise<{ id: string }>;
-}) {
-  const { id } = await params;
-  return <ProductDetail id={id} />;
+
+export default function ProductDetailPage() {
+  const params = useParams<{ id: string }>();
+
+  if (!params.id) {
+    return <p className="py-12 text-center">Đang tải...</p>;
+  }
+
+  return <ProductDetail id={params.id} />;
 }

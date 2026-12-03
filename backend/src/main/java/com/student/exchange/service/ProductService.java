@@ -74,9 +74,11 @@ public class ProductService {
 
     @Transactional
     public ProductResponse createProduct(ProductCreateRequest request, String userIdentifier) {
+        /*User seller = findUser(userIdentifier);
+        Category category = findCategory(request.getCategoryId());
         if (!Boolean.TRUE.equals(request.getIsExchange()) && request.getPrice() == null) {
             throw new IllegalArgumentException("Tin bán cần có giá; hoặc bật nhận đề nghị đổi đồ");
-        }
+        }*/
         User seller = userRepository.findByStudentCode(userIdentifier)
                 .or(() -> userRepository.findByEmail(userIdentifier))
                 .orElseThrow(() -> new IllegalArgumentException("Người bán không tồn tại"));
@@ -162,7 +164,7 @@ public class ProductService {
     }
 
     private String normalize(String value) {
-        return hasText(value) ? value.trim() : null;
+        return hasText(value) ? value.trim() : "";
     }
 
     private boolean hasText(String value) {
@@ -181,6 +183,7 @@ public class ProductService {
                 .itemCondition(product.getItemCondition())
                 .status(product.getStatus())
                 .campusLocation(product.getCampusLocation())
+                .imageUrls(product.getImageUrls() == null ? List.of() : product.getImageUrls())
                 .imageUrls(java.util.List.copyOf(product.getImageUrls()))
                 .viewCount(product.getViewCount())
                 .sellerId(product.getSeller().getId())
