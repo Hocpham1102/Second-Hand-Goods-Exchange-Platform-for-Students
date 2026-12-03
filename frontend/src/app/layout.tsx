@@ -1,8 +1,8 @@
 import type { Metadata } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import "./globals.css";
-import { AuthProvider } from "@/context/AuthContext";
-import Navbar from "@/components/Navbar";
+import { AuthProvider } from "@/components/auth/AuthProvider";
+import { SiteHeader } from "@/components/SiteHeader";
 
 const geistSans = Geist({
   variable: "--font-geist-sans",
@@ -15,8 +15,9 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "CampusExchange - Sàn Giao Dịch & Trao Đổi Đồ Cũ Sinh Viên",
-  description: "Nền tảng trao đổi giáo trình, đồ gia dụng phòng trọ KTX dành riêng cho sinh viên",
+  title: "CampusExchange — Đổi đồ & giao dịch sinh viên",
+  description:
+    "Trao đổi đồ cũ, hẹn gặp tại KTX và đánh giá tín nhiệm sau giao dịch.",
 };
 
 export default function RootLayout({
@@ -31,8 +32,11 @@ export default function RootLayout({
     >
       <body className="min-h-full flex flex-col bg-slate-50 text-slate-800">
         <AuthProvider>
-          <Navbar />
-          <div className="flex-1 flex flex-col">{children}</div>
+          <SiteHeader />
+          {children}
+          <footer className="mt-auto border-t border-slate-200 bg-white p-6 text-center text-xs text-slate-500">
+            © 2026 CampusExchange · Trao đổi đồ cũ dành cho sinh viên
+          </footer>
         </AuthProvider>
       </body>
     </html>

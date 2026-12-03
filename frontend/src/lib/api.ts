@@ -1,78 +1,54 @@
-const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8080/api/v1";
-
-export interface ApiResponse<T> {
-  success: boolean;
-  message: string;
-  data: T;
-}
-
-export interface AuthUser {
-  id: number;
-  studentCode: string;
-  fullName: string;
-  email: string | null;
-  role: string;
-  status: string;
-  isVerified: boolean;
-  universityName: string | null;
-  campus: string | null;
-  trustScore: number;
-  token?: string;
-}
-
-export interface UserProfile extends AuthUser {
-  phone: string | null;
-  avatarUrl: string | null;
-  createdAt: string;
-}
-
-export interface AdminUser extends UserProfile {
-  productCount: number;
-}
-
-export interface AdminStats {
-  totalUsers: number;
-  activeUsers: number;
-  lockedUsers: number;
-  verifiedUsers: number;
-  totalProducts: number;
-}
-
-export interface PageResponse<T> {
-  content: T[];
-  totalElements: number;
-  totalPages: number;
-  size: number;
-  number: number;
-}
-
-function getAuthHeader(): HeadersInit {
-  if (typeof window === "undefined") return {};
-  const token = localStorage.getItem("token");
-  return token ? { Authorization: `Bearer ${token}` } : {};
-}
-
-async function request<T>(endpoint: string, options: RequestInit = {}): Promise<ApiResponse<T>> {
-  const url = `${API_BASE_URL}${endpoint}`;
-  const headers: HeadersInit = {
-    "Content-Type": "application/json",
-    ...getAuthHeader(),
-    ...options.headers,
-  };
-
-  try {
-    const res = await fetch(url, { ...options, headers });
-    const data = await res.json();
-    if (!res.ok) {
-      throw new Error(data.message || `Lỗi yêu cầu (${res.status})`);
-    }
-    return data;
-  } catch (error: unknown) {
-    if (error instanceof Error) {
-      throw error;
-    }
-    throw new Error("Không thể kết nối đến máy chủ Backend.");
+export class ApiError extends Error {
+  constructor(
+    message: string,
+    public status: number,
+  ) {
+    super(message);
   }
+}
+export async function api<T>(
+  path: string,
+  options: RequestInit = {},
+): Promise<T> {
+  const headers = new Headers(options.headers);
+  const token =
+    typeof window !== "undefined" ? localStorage.getItem("campus-token") : null;
+  if (token) headers.set("Authorization", `Bearer ${token}`);
+  if (options.body && !(options.body instanceof FormData))
+    headers.set("Content-Type", "application/json");
+  let response: Response;
+  try {
+    response = await fetch(
+      `${process.env.NEXT_PUBLIC_API_URL || "/api/v1"}${path}`,
+      { ...options, headers, cache: "no-store" },
+    );
+  } catch {
+    throw new ApiError("Không kết nối được máy chủ. Vui lòng thử lại.", 0);
+  }
+  const body = await response.json().catch(() => null);
+  if (!response.ok || !body?.success) {
+    if (
+      response.status === 401 &&
+      typeof window !== "undefined" &&
+      localStorage.getItem("campus-token") === token
+    ) {
+      localStorage.removeItem("campus-token");
+      window.dispatchEvent(new Event("campus-auth"));
+    }
+    const details =
+      body?.data && typeof body.data === "object"
+        ? Object.values(body.data).join(". ")
+        : "";
+    throw new ApiError(
+      details ||
+        body?.message ||
+        (response.status === 401 || response.status === 403
+          ? "Vui lòng đăng nhập hoặc kiểm tra quyền truy cập."
+          : "Không thể xử lý yêu cầu. Vui lòng thử lại."),
+      response.status,
+    );
+  }
+  return body.data as T;
 }
 
 export const authApi = {
