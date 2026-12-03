@@ -10,6 +10,7 @@ import com.student.exchange.entity.User;
 import com.student.exchange.repository.CategoryRepository;
 import com.student.exchange.repository.ProductRepository;
 import com.student.exchange.repository.UserRepository;
+import com.student.exchange.repository.ReviewRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -26,6 +27,7 @@ public class ProductService {
     private final ProductRepository productRepository;
     private final CategoryRepository categoryRepository;
     private final UserRepository userRepository;
+    private final ReviewRepository reviewRepository;
 
     @Transactional(readOnly = true)
     public Page<ProductResponse> searchProducts(
@@ -63,7 +65,8 @@ public class ProductService {
 
     @Transactional
     public ProductResponse getProductById(Long id) {
-        Product product = findProduct(id);
+        Product product = productRepository.findLockedById(id)
+                .orElseThrow(() -> new IllegalArgumentException("Không tìm thấy sản phẩm với id: " + id));
 
         product.setViewCount(product.getViewCount() == null ? 1 : product.getViewCount() + 1);
         return mapToResponse(productRepository.save(product));
@@ -71,8 +74,15 @@ public class ProductService {
 
     @Transactional
     public ProductResponse createProduct(ProductCreateRequest request, String userIdentifier) {
-        User seller = findUser(userIdentifier);
-        Category category = findCategory(request.getCategoryId());
+        if (!Boolean.TRUE.equals(request.getIsExchange()) && request.getPrice() == null) {
+            throw new IllegalArgumentException("Tin bán cần có giá; hoặc bật nhận đề nghị đổi đồ");
+        }
+        User seller = userRepository.findByStudentCode(userIdentifier)
+                .or(() -> userRepository.findByEmail(userIdentifier))
+                .orElseThrow(() -> new IllegalArgumentException("Người bán không tồn tại"));
+
+        Category category = categoryRepository.findById(request.getCategoryId())
+                .orElseThrow(() -> new IllegalArgumentException("Danh mục không tồn tại"));
 
         Product product = Product.builder()
                 .title(request.getTitle().trim())
@@ -159,7 +169,8 @@ public class ProductService {
         return value != null && !value.trim().isEmpty();
     }
 
-    private ProductResponse mapToResponse(Product product) {
+    public ProductResponse mapToResponse(Product product) {
+        Double average = reviewRepository.averageRating(product.getSeller().getId());
         return ProductResponse.builder()
                 .id(product.getId())
                 .title(product.getTitle())
@@ -170,11 +181,11 @@ public class ProductService {
                 .itemCondition(product.getItemCondition())
                 .status(product.getStatus())
                 .campusLocation(product.getCampusLocation())
-                .imageUrls(product.getImageUrls() == null ? List.of() : product.getImageUrls())
+                .imageUrls(java.util.List.copyOf(product.getImageUrls()))
                 .viewCount(product.getViewCount())
                 .sellerId(product.getSeller().getId())
                 .sellerName(product.getSeller().getFullName())
-                .sellerTrustScore(product.getSeller().getTrustScore())
+                .sellerTrustScore(average == null ? null : Math.round(average * 100.0) / 100.0)
                 .categoryId(product.getCategory().getId())
                 .categoryName(product.getCategory().getName())
                 .createdAt(product.getCreatedAt())
