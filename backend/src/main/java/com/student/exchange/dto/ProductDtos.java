@@ -1,6 +1,7 @@
 package com.student.exchange.dto;
 
 import com.student.exchange.entity.ProductStatus;
+import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
@@ -42,6 +43,13 @@ public class ProductDtos {
 
         @Size(max = 255)
         private String itemCondition;
+        private String campusLocation;
+
+        @NotNull(message = "Danh mục không được để trống")
+        private Long categoryId;
+
+        private List<String> imageUrls;
+    }
 
         @Size(max = 255)
         private String campusLocation;

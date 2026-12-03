@@ -20,7 +20,11 @@ export const metadata: Metadata = {
     "Trao đổi đồ cũ, hẹn gặp tại KTX và đánh giá tín nhiệm sau giao dịch.",
 };
 
-export default function RootLayout({ children }: LayoutProps<"/">) {
+export default function RootLayout({
+  children,
+}: Readonly<{
+  children: React.ReactNode;
+}>) {
   return (
     <html
       lang="vi"

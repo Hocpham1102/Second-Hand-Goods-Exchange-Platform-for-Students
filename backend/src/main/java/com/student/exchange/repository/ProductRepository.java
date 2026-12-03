@@ -23,6 +23,7 @@ public interface ProductRepository extends JpaRepository<Product, Long> {
     List<Product> findBySellerIdOrderByCreatedAtDesc(Long sellerId);
 
     Page<Product> findByStatus(ProductStatus status, Pageable pageable);
+    int countBySeller(com.student.exchange.entity.User seller);
 
     @Query("SELECT p FROM Product p WHERE p.status = :status " +
            "AND (CAST(:keyword AS string) IS NULL OR LOWER(p.title) LIKE LOWER(CONCAT('%', CAST(:keyword AS string), '%')) " +
@@ -36,6 +37,8 @@ public interface ProductRepository extends JpaRepository<Product, Long> {
             @Param("categoryId") Long categoryId,
             @Param("campus") String campus,
             @Param("isExchange") Boolean isExchange,
+            @Param("minPrice") java.math.BigDecimal minPrice,
+            @Param("maxPrice") java.math.BigDecimal maxPrice,
             Pageable pageable
     );
 }

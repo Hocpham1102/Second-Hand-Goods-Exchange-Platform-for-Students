@@ -2,6 +2,7 @@ package com.student.exchange.service;
 
 import com.student.exchange.dto.ProductDtos.ProductCreateRequest;
 import com.student.exchange.dto.ProductDtos.ProductResponse;
+import com.student.exchange.dto.ProductDtos.ProductUpdateRequest;
 import com.student.exchange.entity.Category;
 import com.student.exchange.entity.Product;
 import com.student.exchange.entity.ProductStatus;
@@ -17,6 +18,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.ArrayList;
+import java.util.List;
 
 @Service
 @RequiredArgsConstructor
@@ -33,14 +35,28 @@ public class ProductService {
             Long categoryId,
             String campus,
             Boolean isExchange,
+            java.math.BigDecimal minPrice,
+            java.math.BigDecimal maxPrice,
             Pageable pageable
     ) {
+        if (minPrice != null && minPrice.signum() < 0) {
+            throw new IllegalArgumentException("Giá tối thiểu không được âm");
+        }
+        if (maxPrice != null && maxPrice.signum() < 0) {
+            throw new IllegalArgumentException("Giá tối đa không được âm");
+        }
+        if (minPrice != null && maxPrice != null && minPrice.compareTo(maxPrice) > 0) {
+            throw new IllegalArgumentException("Giá tối thiểu không được lớn hơn giá tối đa");
+        }
+
         Page<Product> productPage = productRepository.searchProducts(
                 ProductStatus.AVAILABLE,
-                keyword,
+                normalize(keyword),
                 categoryId,
-                campus,
+                normalize(campus),
                 isExchange,
+                minPrice,
+                maxPrice,
                 pageable
         );
 
@@ -52,11 +68,8 @@ public class ProductService {
         Product product = productRepository.findLockedById(id)
                 .orElseThrow(() -> new IllegalArgumentException("Không tìm thấy sản phẩm với id: " + id));
 
-        // Tăng lượt xem
-        product.setViewCount(product.getViewCount() + 1);
-        productRepository.save(product);
-
-        return mapToResponse(product);
+        product.setViewCount(product.getViewCount() == null ? 1 : product.getViewCount() + 1);
+        return mapToResponse(productRepository.save(product));
     }
 
     @Transactional
@@ -72,22 +85,88 @@ public class ProductService {
                 .orElseThrow(() -> new IllegalArgumentException("Danh mục không tồn tại"));
 
         Product product = Product.builder()
-                .title(request.getTitle())
+                .title(request.getTitle().trim())
                 .description(request.getDescription())
                 .price(request.getPrice())
                 .isExchange(Boolean.TRUE.equals(request.getIsExchange()))
                 .exchangeTarget(request.getExchangeTarget())
                 .itemCondition(request.getItemCondition())
                 .status(ProductStatus.AVAILABLE)
-                .campusLocation(request.getCampusLocation() != null ? request.getCampusLocation() : seller.getCampus())
-                .imageUrls(request.getImageUrls() != null ? request.getImageUrls() : new ArrayList<>())
+                .campusLocation(hasText(request.getCampusLocation()) ? request.getCampusLocation().trim() : seller.getCampus())
+                .imageUrls(request.getImageUrls() != null ? new ArrayList<>(request.getImageUrls()) : new ArrayList<>())
                 .seller(seller)
                 .category(category)
                 .viewCount(0)
                 .build();
 
-        Product saved = productRepository.save(product);
-        return mapToResponse(saved);
+        validateExchangeFields(product);
+        return mapToResponse(productRepository.save(product));
+    }
+
+    @Transactional
+    public ProductResponse updateProduct(Long id, ProductUpdateRequest request, String userIdentifier) {
+        Product product = findProduct(id);
+        ensureOwner(product, userIdentifier);
+        Category category = findCategory(request.getCategoryId());
+
+        product.setTitle(request.getTitle().trim());
+        product.setDescription(request.getDescription());
+        product.setPrice(request.getPrice());
+        product.setIsExchange(Boolean.TRUE.equals(request.getIsExchange()));
+        product.setExchangeTarget(request.getExchangeTarget());
+        product.setItemCondition(request.getItemCondition());
+        product.setCampusLocation(hasText(request.getCampusLocation()) ? request.getCampusLocation().trim() : product.getSeller().getCampus());
+        product.setCategory(category);
+        if (request.getImageUrls() != null) {
+            product.setImageUrls(new ArrayList<>(request.getImageUrls()));
+        }
+
+        validateExchangeFields(product);
+        return mapToResponse(productRepository.save(product));
+    }
+
+    @Transactional
+    public void deleteProduct(Long id, String userIdentifier) {
+        Product product = findProduct(id);
+        ensureOwner(product, userIdentifier);
+        productRepository.delete(product);
+    }
+
+    private Product findProduct(Long id) {
+        return productRepository.findById(id)
+                .orElseThrow(() -> new IllegalArgumentException("Không tìm thấy sản phẩm với id: " + id));
+    }
+
+    private User findUser(String identifier) {
+        return userRepository.findByStudentCode(identifier)
+                .or(() -> userRepository.findByEmail(identifier))
+                .orElseThrow(() -> new IllegalArgumentException("Người bán không tồn tại"));
+    }
+
+    private Category findCategory(Long id) {
+        return categoryRepository.findById(id)
+                .orElseThrow(() -> new IllegalArgumentException("Danh mục không tồn tại"));
+    }
+
+    private void ensureOwner(Product product, String identifier) {
+        User currentUser = findUser(identifier);
+        if (!product.getSeller().getId().equals(currentUser.getId())) {
+            throw new org.springframework.security.access.AccessDeniedException("Bạn chỉ có thể sửa hoặc xóa tin do chính mình đăng");
+        }
+    }
+
+    private void validateExchangeFields(Product product) {
+        if (Boolean.TRUE.equals(product.getIsExchange()) && !hasText(product.getExchangeTarget())) {
+            throw new IllegalArgumentException("Vui lòng nhập món đồ muốn đổi");
+        }
+    }
+
+    private String normalize(String value) {
+        return hasText(value) ? value.trim() : null;
+    }
+
+    private boolean hasText(String value) {
+        return value != null && !value.trim().isEmpty();
     }
 
     public ProductResponse mapToResponse(Product product) {
