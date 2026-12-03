@@ -1,4 +1,4 @@
-export const API_BASE_URL = (process.env.NEXT_PUBLIC_API_URL || "http://localhost:8080").replace(/\/$/, "");
+export const API_BASE_URL = (process.env.NEXT_PUBLIC_API_URL || "").replace(/\/$/, "");
 
 export type Category = {
   id: number;
@@ -38,15 +38,88 @@ export type PageResult<T> = {
   last: boolean;
 };
 
-type ApiResponse<T> = {
+export type ApiResponse<T> = {
   success: boolean;
   message: string;
   data: T;
 };
 
+export class ApiError extends Error {
+  constructor(message: string, public status: number) {
+    super(message);
+  }
+}
+
+export async function api<T>(
+  path: string,
+  options: RequestInit = {},
+): Promise<T> {
+  const headers = new Headers(options.headers);
+  const token =
+    typeof window === "undefined"
+      ? null
+      : localStorage.getItem("campus-token");
+
+  if (token) headers.set("Authorization", `Bearer ${token}`);
+  if (options.body && !(options.body instanceof FormData)) {
+    headers.set("Content-Type", "application/json");
+  }
+
+  let response: Response;
+  try {
+    response = await fetch(
+      `${process.env.NEXT_PUBLIC_API_URL || "/api/v1"}${path}`,
+      { ...options, headers, cache: "no-store" },
+    );
+  } catch {
+    throw new ApiError("Không kết nối được máy chủ. Vui lòng thử lại.", 0);
+  }
+
+  const body = await response.json().catch(() => null) as ApiResponse<T> | null;
+  if (!response.ok || !body?.success) {
+    if (
+      response.status === 401 &&
+      typeof window !== "undefined" &&
+      localStorage.getItem("campus-token") === token
+    ) {
+      localStorage.removeItem("campus-token");
+      window.dispatchEvent(new Event("campus-auth"));
+    }
+
+    const details =
+      body?.data && typeof body.data === "object"
+        ? Object.values(body.data).join(". ")
+        : "";
+    throw new ApiError(
+      details ||
+        body?.message ||
+        (response.status === 401 || response.status === 403
+          ? "Vui lòng đăng nhập hoặc kiểm tra quyền truy cập."
+          : "Không thể xử lý yêu cầu. Vui lòng thử lại."),
+      response.status,
+    );
+  }
+
+  return body.data;
+}
+
+export function json(value: unknown) {
+  return JSON.stringify(value);
+}
+
+export function errorMessage(error: unknown) {
+  return error instanceof Error
+    ? error.message
+    : "Đã xảy ra lỗi. Vui lòng thử lại.";
+}
+
 export function getToken() {
   if (typeof window === "undefined") return null;
-  return localStorage.getItem("token") || localStorage.getItem("accessToken");
+  return (
+    localStorage.getItem("campus-token") ||
+    localStorage.getItem("token") ||
+    localStorage.getItem("accessToken")
+  );
 }
 
 export function imageUrl(path?: string | null) {
@@ -107,14 +180,6 @@ export async function uploadImage(file: File) {
     body: formData,
   });
 }
-const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8080/api/v1";
-
-export interface ApiResponse<T> {
-  success: boolean;
-  message: string;
-  data: T;
-}
-
 export interface AuthUser {
   id: number;
   studentCode: string;
@@ -145,6 +210,56 @@ export interface AdminStats {
   lockedUsers: number;
   verifiedUsers: number;
   totalProducts: number;
+  totalTransactions: number;
+  successfulTransactions: number;
+  failedTransactions: number;
+}
+
+export interface AdminProduct {
+  id: number;
+  title: string;
+  description: string | null;
+  price: number | null;
+  status: "AVAILABLE" | "RESERVED" | "COMPLETED" | "HIDDEN";
+  sellerName: string;
+  sellerStudentCode: string;
+  categoryName: string;
+  createdAt: string;
+}
+
+export type AdminTransaction = {
+  id: number;
+  type: "PURCHASE" | "BARTER";
+  status: "PENDING" | "RESERVED" | "COMPLETED" | "REJECTED" | "CANCELLED";
+  requesterName: string;
+  requesterStudentCode: string;
+  ownerName: string;
+  ownerStudentCode: string;
+  productTitle: string;
+  offeredProductTitle: string | null;
+  agreedPrice: number | null;
+  closingReason: string | null;
+  createdAt: string;
+  completedAt: string | null;
+}
+
+export interface ProductModerationEntry {
+  id: number;
+  productId: number;
+  productTitle: string;
+  action: "HIDE" | "RESTORE";
+  reason: string;
+  adminName: string;
+  createdAt: string;
+}
+
+export interface ProductWarning {
+  id: number;
+  productId: number;
+  productTitle: string;
+  action: "HIDE" | "RESTORE";
+  reason: string;
+  createdAt: string;
 }
 
 export interface PageResponse<T> {
@@ -157,36 +272,38 @@ export interface PageResponse<T> {
 
 function getAuthHeader(): HeadersInit {
   if (typeof window === "undefined") return {};
-  const token = localStorage.getItem("token");
+  const token =
+    localStorage.getItem("campus-token") ||
+    localStorage.getItem("token") ||
+    localStorage.getItem("accessToken");
   return token ? { Authorization: `Bearer ${token}` } : {};
 }
 
-async function request<T>(endpoint: string, options: RequestInit = {}): Promise<ApiResponse<T>> {
-  const url = `${API_BASE_URL}${endpoint}`;
+async function authRequest<T>(endpoint: string, options: RequestInit = {}): Promise<ApiResponse<T>> {
+  const url = `${API_BASE_URL}/api/v1${endpoint}`;
   const headers: HeadersInit = {
     "Content-Type": "application/json",
     ...getAuthHeader(),
     ...options.headers,
   };
 
+  let res: Response;
   try {
-    const res = await fetch(url, { ...options, headers });
-    const data = await res.json();
-    if (!res.ok) {
-      throw new Error(data.message || `Lỗi yêu cầu (${res.status})`);
-    }
-    return data;
-  } catch (error: unknown) {
-    if (error instanceof Error) {
-      throw error;
-    }
-    throw new Error("Không thể kết nối đến máy chủ Backend.");
+    res = await fetch(url, { ...options, headers });
+  } catch {
+    throw new Error("Không thể kết nối đến máy chủ Backend. Hãy kiểm tra backend tại localhost:8080.");
   }
+
+  const data = await res.json().catch(() => null) as ApiResponse<T> | null;
+  if (!res.ok || !data?.success) {
+    throw new Error(data?.message || `Lỗi yêu cầu (${res.status})`);
+  }
+  return data;
 }
 
 export const authApi = {
   login: async (credentials: { studentCode: string; password: string }) => {
-    return request<AuthUser>("/auth/login", {
+    return authRequest<AuthUser>("/auth/login", {
       method: "POST",
       body: JSON.stringify(credentials),
     });
@@ -201,20 +318,20 @@ export const authApi = {
     universityName?: string;
     campus?: string;
   }) => {
-    return request<AuthUser>("/auth/register", {
+    return authRequest<AuthUser>("/auth/register", {
       method: "POST",
       body: JSON.stringify(data),
     });
   },
 
   getMe: async () => {
-    return request<AuthUser>("/auth/me");
+    return authRequest<AuthUser>("/auth/me");
   },
 };
 
 export const userApi = {
   getProfile: async () => {
-    return request<UserProfile>("/users/me");
+    return authRequest<UserProfile>("/users/me");
   },
 
   updateProfile: async (data: {
@@ -225,14 +342,14 @@ export const userApi = {
     campus?: string;
     avatarUrl?: string;
   }) => {
-    return request<UserProfile>("/users/me", {
+    return authRequest<UserProfile>("/users/me", {
       method: "PUT",
       body: JSON.stringify(data),
     });
   },
 
   changePassword: async (data: { currentPassword: string; newPassword: string }) => {
-    return request<null>("/users/me/password", {
+    return authRequest<null>("/users/me/password", {
       method: "PUT",
       body: JSON.stringify(data),
     });
@@ -241,8 +358,49 @@ export const userApi = {
 
 export const adminApi = {
   getStats: async () => {
-    return request<AdminStats>("/admin/stats");
+    return authRequest<AdminStats>("/admin/stats");
   },
+
+  getProducts: async (params?: {
+    status?: string;
+    page?: number;
+    size?: number;
+  }) => {
+    const searchParams = new URLSearchParams();
+    if (params?.status) searchParams.append("status", params.status);
+    if (params?.page !== undefined) searchParams.append("page", params.page.toString());
+    if (params?.size !== undefined) searchParams.append("size", params.size.toString());
+    return authRequest<PageResponse<AdminProduct>>(`/admin/products?${searchParams}`);
+  },
+
+  getTransactions: async (params?: {
+    status?: string;
+    page?: number;
+    size?: number;
+  }) => {
+    const searchParams = new URLSearchParams();
+    if (params?.status) searchParams.append("status", params.status);
+    if (params?.page !== undefined) searchParams.append("page", params.page.toString());
+    if (params?.size !== undefined) searchParams.append("size", params.size.toString());
+    return authRequest<PageResponse<AdminTransaction>>(`/admin/transactions?${searchParams}`);
+  },
+
+  getProductModerations: async (page = 0, size = 20) =>
+    authRequest<PageResponse<ProductModerationEntry>>(
+      `/admin/product-moderations?page=${page}&size=${size}`,
+    ),
+
+  hideProduct: async (productId: number, reason: string) =>
+    authRequest<ProductModerationEntry>(`/admin/products/${productId}/hide`, {
+      method: "POST",
+      body: JSON.stringify({ reason }),
+    }),
+
+  restoreProduct: async (productId: number, reason: string) =>
+    authRequest<ProductModerationEntry>(`/admin/products/${productId}/restore`, {
+      method: "POST",
+      body: JSON.stringify({ reason }),
+    }),
 
   getUsers: async (params?: {
     keyword?: string;
@@ -258,19 +416,24 @@ export const adminApi = {
     if (params?.page !== undefined) searchParams.append("page", params.page.toString());
     if (params?.size !== undefined) searchParams.append("size", params.size.toString());
 
-    return request<PageResponse<AdminUser>>(`/admin/users?${searchParams.toString()}`);
+    return authRequest<PageResponse<AdminUser>>(`/admin/users?${searchParams.toString()}`);
   },
 
   updateUserStatus: async (userId: number, status: "ACTIVE" | "LOCKED", reason?: string) => {
-    return request<AdminUser>(`/admin/users/${userId}/status`, {
+    return authRequest<AdminUser>(`/admin/users/${userId}/status`, {
       method: "PUT",
       body: JSON.stringify({ status, reason }),
     });
   },
 
   toggleVerifyUser: async (userId: number) => {
-    return request<AdminUser>(`/admin/users/${userId}/verify`, {
+    return authRequest<AdminUser>(`/admin/users/${userId}/verify`, {
       method: "PUT",
     });
   },
+};
+
+export const moderationApi = {
+  getMyProductWarnings: async () =>
+    authRequest<ProductWarning[]>("/users/me/product-moderation"),
 };
