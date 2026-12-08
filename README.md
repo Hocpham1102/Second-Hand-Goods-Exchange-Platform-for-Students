@@ -69,7 +69,7 @@ Tại thư mục gốc của dự án, mở terminal chạy:
 ```bash
 docker compose up -d
 ```
-> Database `student_exchange_db` sẽ được tạo tự động tại cổng `5432` với user `postgres` / password `postgrespassword`.
+> Database `student_exchange_db` sẽ được tạo tự động tại cổng `5433` với user `postgres` / password `postgrespassword`.
 
 ---
 

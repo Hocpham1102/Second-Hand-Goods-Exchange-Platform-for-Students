@@ -1,6 +1,6 @@
 "use client";
 import Link from "next/link";
-import { useState } from "react";
+import { useId, useState } from "react";
 import { useRouter } from "next/navigation";
 import { api, errorMessage, json } from "@/lib/api";
 import { useApi } from "@/lib/use-api";
@@ -22,6 +22,7 @@ export function BarterModal({
   type: DealType;
   onClose: () => void;
 }) {
+  const uid = useId();
   const router = useRouter();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -46,7 +47,10 @@ export function BarterModal({
           offeredProductId:
             type === "BARTER" ? Number(form.get("offeredProductId")) : null,
           meetingPlace: form.get("meetingPlace"),
-          meetingTime: `${form.get("meetingTime")}:00`,
+          meetingTime: (() => {
+            const raw = String(form.get("meetingTime") || "").trim();
+            return raw.length === 16 ? `${raw}:00` : raw;
+          })(),
           message: form.get("message"),
         }),
       });
@@ -98,9 +102,12 @@ export function BarterModal({
                 </Link>
               </Empty>
             ) : (
-              <label className="field-label">
-                Chọn món đồ trong kho của tôi
+              <div>
+                <label htmlFor={`${uid}-offered`} className="field-label">
+                  Chọn món đồ trong kho của tôi
+                </label>
                 <select
+                  id={`${uid}-offered`}
                   name="offeredProductId"
                   required
                   className="field"
@@ -115,13 +122,16 @@ export function BarterModal({
                     </option>
                   ))}
                 </select>
-              </label>
+              </div>
             )}
           </>
         )}
-        <label className="field-label">
-          Địa điểm gặp tại trường / KTX
+        <div>
+          <label htmlFor={`${uid}-place`} className="field-label">
+            Địa điểm gặp tại trường / KTX
+          </label>
           <input
+            id={`${uid}-place`}
             name="meetingPlace"
             required
             maxLength={300}
@@ -129,27 +139,33 @@ export function BarterModal({
             defaultValue={product.campusLocation || ""}
             placeholder="Ví dụ: Sảnh KTX Khu A"
           />
-        </label>
-        <label className="field-label">
-          Thời gian hẹn
+        </div>
+        <div>
+          <label htmlFor={`${uid}-time`} className="field-label">
+            Thời gian hẹn
+          </label>
           <input
+            id={`${uid}-time`}
             name="meetingTime"
             required
             type="datetime-local"
             className="field"
             defaultValue={futureInput()}
           />
-        </label>
-        <label className="field-label">
-          Lời nhắn
+        </div>
+        <div>
+          <label htmlFor={`${uid}-message`} className="field-label">
+            Lời nhắn
+          </label>
           <textarea
+            id={`${uid}-message`}
             name="message"
             rows={3}
             maxLength={1000}
             className="field"
             placeholder="Tình trạng món đồ, cách nhận biết khi gặp…"
           />
-        </label>
+        </div>
         <p className="text-xs leading-relaxed text-slate-500">
           Đề nghị đang chờ chưa giữ chỗ. Món đồ chỉ được giữ khi chủ món đồ chấp
           nhận. Hai bên cần xác nhận đã giao nhận để hoàn tất.

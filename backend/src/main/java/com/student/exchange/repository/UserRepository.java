@@ -13,8 +13,6 @@ import org.springframework.stereotype.Repository;
 import java.util.Optional;
 import jakarta.persistence.LockModeType;
 import org.springframework.data.jpa.repository.Lock;
-import org.springframework.data.jpa.repository.Query;
-import org.springframework.data.repository.query.Param;
 
 @Repository
 public interface UserRepository extends JpaRepository<User, Long> {
@@ -31,10 +29,10 @@ public interface UserRepository extends JpaRepository<User, Long> {
     long countByIsVerified(Boolean isVerified);
 
     @Query("SELECT u FROM User u WHERE " +
-           "(:keyword IS NULL OR LOWER(u.studentCode) LIKE LOWER(CONCAT('%', :keyword, '%')) " +
-           "                  OR LOWER(u.fullName) LIKE LOWER(CONCAT('%', :keyword, '%')) " +
-           "                  OR LOWER(COALESCE(u.email, '')) LIKE LOWER(CONCAT('%', :keyword, '%')) " +
-           "                  OR LOWER(COALESCE(u.universityName, '')) LIKE LOWER(CONCAT('%', :keyword, '%'))) " +
+           "(CAST(:keyword AS string) IS NULL OR LOWER(u.studentCode) LIKE LOWER(CONCAT('%', CAST(:keyword AS string), '%')) " +
+           "                  OR LOWER(u.fullName) LIKE LOWER(CONCAT('%', CAST(:keyword AS string), '%')) " +
+           "                  OR LOWER(COALESCE(u.email, '')) LIKE LOWER(CONCAT('%', CAST(:keyword AS string), '%')) " +
+           "                  OR LOWER(COALESCE(u.universityName, '')) LIKE LOWER(CONCAT('%', CAST(:keyword AS string), '%'))) " +
            "AND (:status IS NULL OR u.status = :status) " +
            "AND (:role IS NULL OR u.role = :role)")
     Page<User> searchUsers(

@@ -19,7 +19,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 // Uses a dedicated real PostgreSQL database: never point this suite at development data.
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = {
-        "spring.datasource.url=jdbc:postgresql://${TEST_DB_HOST:localhost}:${TEST_DB_PORT:5432}/student_exchange_test",
+        "spring.datasource.url=jdbc:postgresql://${TEST_DB_HOST:localhost}:${TEST_DB_PORT:5433}/student_exchange_test",
         "spring.datasource.username=${TEST_DB_USER:postgres}",
         "spring.datasource.password=${TEST_DB_PASSWORD:postgrespassword}",
         "spring.jpa.hibernate.ddl-auto=create-drop", "spring.jpa.open-in-view=false"})
@@ -32,6 +32,9 @@ class DealIntegrationTest {
     @Autowired TransactionRepository transactions;
     @Autowired ReviewRepository reviews;
     @Autowired ReportRepository reports;
+    @Autowired NotificationRepository notifications;
+    @Autowired ChatMessageRepository chatMessages;
+    @Autowired ConversationRepository conversations;
     @Autowired JwtUtils jwt;
     @Autowired PasswordEncoder passwords;
     User owner, buyer, outsider, admin;
@@ -41,7 +44,8 @@ class DealIntegrationTest {
     @BeforeEach
     void setup() {
         http.getRestTemplate().setRequestFactory(new org.springframework.http.client.JdkClientHttpRequestFactory());
-        reports.deleteAll(); reviews.deleteAll(); transactions.deleteAll(); products.deleteAll(); users.deleteAll(); categories.deleteAll();
+        notifications.deleteAll(); reports.deleteAll(); reviews.deleteAll(); transactions.deleteAll();
+        chatMessages.deleteAll(); conversations.deleteAll(); products.deleteAll(); users.deleteAll(); categories.deleteAll();
         owner = user("owner", Role.ROLE_STUDENT); buyer = user("buyer", Role.ROLE_STUDENT);
         outsider = user("outsider", Role.ROLE_STUDENT); admin = user("admin", Role.ROLE_ADMIN);
         category = categories.save(Category.builder().name("Giáo trình").slug("test-books").build());
@@ -178,7 +182,7 @@ class DealIntegrationTest {
         data(post("/reports/" + reportId + "/resolve", admin, Map.of("status", "CONFIRMED", "resolutionNote", "Đã xác minh bằng chứng")));
         assertThat(data(request(HttpMethod.GET, "/users/" + owner.getId() + "/trust", null, null)).path("confirmedReports").asInt()).isEqualTo(1);
         assertThat(post("/reports/" + reportId + "/resolve", admin, Map.of("status", "DISMISSED", "resolutionNote", "Khác")).getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
-        assertThat(users.findById(owner.getId()).orElseThrow().getTrustScore()).isEqualTo(5.0);
+        assertThat(users.findById(owner.getId()).orElseThrow().getTrustScore()).isNull();
         assertThat(post("/reports", buyer, Map.of("reportedUserId", owner.getId(), "reason", "SCAM", "description", "Nội dung báo cáo hợp lệ", "evidenceUrl", "javascript:alert(1)")).getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
     }
     @Test void acceptingRejectsCompetitorsForTargetAndOfferedItem() {
@@ -243,5 +247,46 @@ class DealIntegrationTest {
         assertThat(request(HttpMethod.GET, "/deals?direction=invalid", buyer, null).getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
         assertThat(request(HttpMethod.GET, "/deals/999999999", buyer, null).getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
         assertThat(request(HttpMethod.GET, "/users/999999999/trust", null, null).getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
+    }
+
+    @Test void emitsDealNotificationsAcrossLifecycle() {
+        long primary = create(buyer, target, offer);
+        long competitor = create(outsider, target, null);
+        assertThat(notificationTypes(owner, primary)).containsExactly("DEAL_PROPOSED");
+        assertThat(notificationTypes(owner, competitor)).containsExactly("DEAL_PROPOSED");
+
+        var meeting = Map.of("meetingPlace", "Cổng chính", "meetingTime", LocalDateTime.now().plusDays(2).toString());
+        data(request(HttpMethod.PATCH, "/deals/" + primary + "/meeting", buyer, meeting));
+        assertThat(notificationTypes(owner, primary)).containsExactly("DEAL_PROPOSED", "DEAL_MEETING");
+
+        data(post("/deals/" + primary + "/accept", owner, null));
+        assertThat(notificationTypes(buyer, primary)).containsExactly("DEAL_ACCEPTED");
+        assertThat(notificationTypes(outsider, competitor)).containsExactly("DEAL_REJECTED");
+
+        data(post("/deals/" + primary + "/confirm", buyer, null));
+        data(post("/deals/" + primary + "/confirm", buyer, null));
+        assertThat(notificationTypes(owner, primary)).containsExactly("DEAL_PROPOSED", "DEAL_MEETING", "DEAL_CONFIRMED");
+
+        data(post("/deals/" + primary + "/confirm", owner, null));
+        data(post("/deals/" + primary + "/confirm", buyer, null));
+        assertThat(notificationTypes(buyer, primary)).containsExactly("DEAL_ACCEPTED", "DEAL_COMPLETED");
+
+        Product extra = item(owner, "Sách phụ");
+        long rejectedDeal = create(buyer, extra, null);
+        data(post("/deals/" + rejectedDeal + "/reject", owner, Map.of("reason", "Không bán nữa")));
+        assertThat(notificationTypes(buyer, rejectedDeal)).containsExactly("DEAL_REJECTED");
+
+        long cancelledDeal = create(buyer, extra, null);
+        data(post("/deals/" + cancelledDeal + "/accept", owner, null));
+        data(post("/deals/" + cancelledDeal + "/cancel", owner, Map.of("reason", "Bận đột xuất")));
+        assertThat(notificationTypes(buyer, cancelledDeal)).containsExactly("DEAL_ACCEPTED", "DEAL_CANCELLED");
+    }
+
+    List<String> notificationTypes(User recipient, long dealId) {
+        return notifications.findAll().stream()
+                .filter(n -> n.getRecipient().getId().equals(recipient.getId()) && Long.valueOf(dealId).equals(n.getReferenceId()))
+                .sorted(Comparator.comparing(Notification::getId))
+                .map(Notification::getType)
+                .toList();
     }
 }

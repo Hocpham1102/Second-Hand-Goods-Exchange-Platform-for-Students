@@ -1,60 +1,454 @@
 "use client";
 
-import { FormEvent, useEffect, useState } from "react";
+import { FormEvent, Suspense, useEffect, useId, useState } from "react";
 import Link from "next/link";
-import { Search, MapPin, RefreshCw, Star, Tag } from "lucide-react";
 import { useSearchParams } from "next/navigation";
-import { Category, Product, getCategories, getProducts, imageUrl } from "@/lib/api";
-
-function money(value?: number | null) { return value == null ? "Thỏa thuận" : `${value.toLocaleString("vi-VN")} đ`; }
+import { RotateCcw, Search } from "lucide-react";
+import { Category, Product, getCategories, getProducts } from "@/lib/api";
+import { ProductCard } from "@/components/ProductCard";
+import { Empty, Notice, Pagination } from "@/components/ui";
 
 export default function ProductsPage() {
+  return (
+    <Suspense
+      fallback={
+        <main className="page-wrap">
+          <div className="py-16 text-center text-sm text-slate-500">
+            Đang tải danh sách sản phẩm…
+          </div>
+        </main>
+      }
+    >
+      <ProductsPageShell />
+    </Suspense>
+  );
+}
+
+function ProductsPageShell() {
   const searchParams = useSearchParams();
+  return (
+    <ProductsPageInner
+      key={searchParams.toString()}
+      initialKeyword={searchParams.get("keyword") || ""}
+      initialCategoryId={searchParams.get("categoryId") || ""}
+      initialCampus={searchParams.get("campus") || ""}
+      initialType={searchParams.get("isExchange") || ""}
+    />
+  );
+}
+
+function ProductsPageInner({
+  initialKeyword,
+  initialCategoryId,
+  initialCampus,
+  initialType,
+}: {
+  initialKeyword: string;
+  initialCategoryId: string;
+  initialCampus: string;
+  initialType: string;
+}) {
+  const uid = useId();
   const [categories, setCategories] = useState<Category[]>([]);
-  const [products, setProducts] = useState<Product[]>([]);
-  const [keyword, setKeyword] = useState(searchParams.get("keyword") || "");
-  const [categoryId, setCategoryId] = useState(searchParams.get("categoryId") || "");
-  const [campus, setCampus] = useState(searchParams.get("campus") || "");
-  const [type, setType] = useState(searchParams.get("isExchange") || "");
+  const [keyword, setKeyword] = useState(initialKeyword);
+  const [categoryId, setCategoryId] = useState(initialCategoryId);
+  const [campus, setCampus] = useState(initialCampus);
+  const [type, setType] = useState(initialType);
   const [minPrice, setMinPrice] = useState("");
   const [maxPrice, setMaxPrice] = useState("");
-  const [page, setPage] = useState(0);
-  const [totalPages, setTotalPages] = useState(0);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState("");
+  const [sort, setSort] = useState("createdAt,desc");
 
-  async function search(e?: FormEvent) {
-    e?.preventDefault();
-    setLoading(true); setError("");
-    try {
-      const result = await getProducts({ keyword, categoryId, campus, isExchange: type === "" ? undefined : type === "true", minPrice, maxPrice, page, size: 12, sort: "createdAt,desc" });
-      setProducts(result.content); setTotalPages(result.totalPages);
-    } catch (err) { setError(err instanceof Error ? err.message : "Không thể tải sản phẩm"); }
-    finally { setLoading(false); }
+  const [query, setQuery] = useState({
+    keyword: initialKeyword,
+    categoryId: initialCategoryId,
+    campus: initialCampus,
+    type: initialType,
+    minPrice: "",
+    maxPrice: "",
+    sort: "createdAt,desc",
+    page: 0,
+    revision: 0,
+  });
+
+  const queryKey = JSON.stringify(query);
+  const [result, setResult] = useState<{
+    key: string;
+    products: Product[];
+    totalPages: number;
+    totalElements: number;
+    error: string;
+  } | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    getCategories()
+      .then((data) => {
+        if (!cancelled) setCategories(data);
+      })
+      .catch(() => {
+        if (!cancelled) setCategories([]);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+    getProducts({
+      keyword: query.keyword,
+      categoryId: query.categoryId,
+      campus: query.campus,
+      isExchange: query.type === "" ? undefined : query.type === "true",
+      minPrice: query.minPrice,
+      maxPrice: query.maxPrice,
+      page: query.page,
+      size: 12,
+      sort: query.sort,
+    }).then(
+      (data) => {
+        if (!cancelled) {
+          setResult({
+            key: queryKey,
+            products: data.content,
+            totalPages: data.totalPages,
+            totalElements: data.totalElements,
+            error: "",
+          });
+        }
+      },
+      (err: unknown) => {
+        if (!cancelled) {
+          setResult({
+            key: queryKey,
+            products: [],
+            totalPages: 0,
+            totalElements: 0,
+            error: err instanceof Error ? err.message : "Không thể tải sản phẩm",
+          });
+        }
+      },
+    );
+    return () => {
+      cancelled = true;
+    };
+  }, [query, queryKey]);
+
+  function handleSubmit(e: FormEvent) {
+    e.preventDefault();
+    setQuery((prev) => ({
+      keyword,
+      categoryId,
+      campus,
+      type,
+      minPrice,
+      maxPrice,
+      sort,
+      page: 0,
+      revision: prev.revision + 1,
+    }));
   }
 
-  useEffect(() => { getCategories().then(setCategories).catch(() => setCategories([])); }, []);
-  useEffect(() => { search(); }, [page]);
+  function handleReset() {
+    setKeyword("");
+    setCategoryId("");
+    setCampus("");
+    setType("");
+    setMinPrice("");
+    setMaxPrice("");
+    setSort("createdAt,desc");
+    setQuery((prev) => ({
+      keyword: "",
+      categoryId: "",
+      campus: "",
+      type: "",
+      minPrice: "",
+      maxPrice: "",
+      sort: "createdAt,desc",
+      page: 0,
+      revision: prev.revision + 1,
+    }));
+  }
 
-  return <div className="min-h-screen bg-slate-50">
-    <header className="bg-white border-b"><div className="max-w-7xl mx-auto px-4 h-16 flex items-center justify-between"><Link href="/" className="font-bold text-xl">Campus<span className="text-blue-600">Exchange</span></Link><Link href="/post" className="px-4 py-2 rounded-lg bg-blue-600 text-white text-sm font-semibold">+ Đăng tin</Link></div></header>
-    <main className="max-w-7xl mx-auto px-4 py-8">
-      <h1 className="text-2xl font-bold text-slate-900">Chợ đồ cũ</h1>
-      <p className="mt-1 text-sm text-slate-500">Tìm kiếm, lọc và phân trang các tin đang còn hiệu lực.</p>
-      <form onSubmit={(e) => { setPage(0); search(e); }} className="mt-6 bg-white border rounded-2xl p-5 grid md:grid-cols-3 lg:grid-cols-6 gap-3">
-        <div className="lg:col-span-2 relative"><Search className="absolute left-3 top-3 w-4 h-4 text-slate-400" /><input value={keyword} onChange={(e) => setKeyword(e.target.value)} placeholder="Từ khóa..." className="w-full pl-9 p-2.5 border rounded-lg text-sm" /></div>
-        <select value={categoryId} onChange={(e) => setCategoryId(e.target.value)} className="p-2.5 border rounded-lg text-sm"><option value="">Tất cả danh mục</option>{categories.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</select>
-        <select value={campus} onChange={(e) => setCampus(e.target.value)} className="p-2.5 border rounded-lg text-sm"><option value="">Tất cả Campus/KTX</option><option>KTX Khu A</option><option>KTX Khu B</option><option>ĐH Bách Khoa</option><option>ĐH KHTN</option><option>ĐH Kinh Tế - Luật</option></select>
-        <select value={type} onChange={(e) => setType(e.target.value)} className="p-2.5 border rounded-lg text-sm"><option value="">Bán + Đổi</option><option value="false">Bán</option><option value="true">Đổi</option></select>
-        <div className="flex gap-2"><input type="number" min="0" value={minPrice} onChange={(e) => setMinPrice(e.target.value)} placeholder="Giá từ" className="w-1/2 p-2.5 border rounded-lg text-sm" /><input type="number" min="0" value={maxPrice} onChange={(e) => setMaxPrice(e.target.value)} placeholder="Đến" className="w-1/2 p-2.5 border rounded-lg text-sm" /></div>
-        <button className="md:col-span-3 lg:col-span-6 py-2.5 rounded-lg bg-slate-900 text-white font-semibold text-sm">Tìm kiếm</button>
+  const loading = result?.key !== queryKey;
+  const products = result?.key === queryKey ? result.products : [];
+  const totalPages = result?.key === queryKey ? result.totalPages : 0;
+  const totalElements = result?.key === queryKey ? result.totalElements : 0;
+  const error = result?.key === queryKey ? result.error : "";
+
+  const hasActiveFilters =
+    !!query.keyword ||
+    !!query.categoryId ||
+    !!query.campus ||
+    !!query.type ||
+    !!query.minPrice ||
+    !!query.maxPrice ||
+    query.sort !== "createdAt,desc";
+
+  return (
+    <main className="page-wrap">
+      <div>
+        <h1 className="text-2xl font-bold tracking-tight text-slate-900">
+          Tìm kiếm &amp; lọc đồ cũ
+        </h1>
+        <p className="mt-1 text-sm text-slate-500">
+          Lọc theo danh mục, khu vực KTX, hình thức trao đổi và khoảng giá mong muốn.
+        </p>
+      </div>
+
+      {/* Filter Form */}
+      <form
+        onSubmit={handleSubmit}
+        className="mt-5 rounded-2xl border border-slate-200 bg-white p-4 sm:p-5 shadow-sm space-y-4"
+      >
+        <div className="flex flex-col gap-2.5 sm:flex-row">
+          <div className="relative flex-1">
+            <label htmlFor={`${uid}-keyword`} className="sr-only">
+              Từ khóa tìm kiếm
+            </label>
+            <Search className="pointer-events-none absolute left-3.5 top-3 h-4 w-4 text-slate-400" />
+            <input
+              id={`${uid}-keyword`}
+              name="keyword"
+              value={keyword}
+              onChange={(e) => setKeyword(e.target.value)}
+              placeholder="Nhập tên sách, đồ dùng, thiết bị…"
+              className="field mt-0 pl-10"
+            />
+          </div>
+          <div className="flex gap-2">
+            <button type="submit" className="btn-primary flex-1 sm:flex-initial sm:px-6">
+              Tìm kiếm
+            </button>
+            {hasActiveFilters && (
+              <button
+                type="button"
+                onClick={handleReset}
+                className="btn-secondary shrink-0"
+                title="Đặt lại bộ lọc"
+              >
+                <RotateCcw className="h-4 w-4" />
+                <span className="hidden sm:inline">Đặt lại</span>
+              </button>
+            )}
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-12">
+          <div className="lg:col-span-3">
+            <label
+              htmlFor={`${uid}-category`}
+              className="mb-1 block text-xs font-semibold text-slate-600"
+            >
+              Danh mục
+            </label>
+            <select
+              id={`${uid}-category`}
+              name="categoryId"
+              value={categoryId}
+              onChange={(e) => setCategoryId(e.target.value)}
+              className="field mt-0"
+            >
+              <option value="">Tất cả danh mục</option>
+              {categories.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.name}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div className="lg:col-span-3">
+            <label
+              htmlFor={`${uid}-campus`}
+              className="mb-1 block text-xs font-semibold text-slate-600"
+            >
+              Khu vực / KTX
+            </label>
+            <select
+              id={`${uid}-campus`}
+              name="campus"
+              value={campus}
+              onChange={(e) => setCampus(e.target.value)}
+              className="field mt-0"
+            >
+              <option value="">Tất cả Campus / KTX</option>
+              <option value="Khu A">KTX Khu A</option>
+              <option value="Khu B">KTX Khu B</option>
+              <option value="Bách Khoa">ĐH Bách Khoa</option>
+              <option value="KHTN">ĐH KHTN</option>
+              <option value="Kinh Tế - Luật">ĐH Kinh Tế - Luật</option>
+              <option value="Làng Đại Học">Làng Đại Học</option>
+            </select>
+          </div>
+
+          <div className="lg:col-span-2">
+            <label
+              htmlFor={`${uid}-type`}
+              className="mb-1 block text-xs font-semibold text-slate-600"
+            >
+              Hình thức
+            </label>
+            <select
+              id={`${uid}-type`}
+              name="type"
+              value={type}
+              onChange={(e) => setType(e.target.value)}
+              className="field mt-0"
+            >
+              <option value="">Bán + Đổi</option>
+              <option value="false">Chỉ bán</option>
+              <option value="true">Nhận đổi đồ</option>
+            </select>
+          </div>
+
+          <div className="sm:col-span-2 lg:col-span-4">
+            <span className="mb-1 block text-xs font-semibold text-slate-600">
+              Khoảng giá (đ)
+            </span>
+            <div className="grid grid-cols-2 gap-2.5">
+              <div>
+                <label htmlFor={`${uid}-minPrice`} className="sr-only">
+                  Giá tối thiểu
+                </label>
+                <input
+                  id={`${uid}-minPrice`}
+                  name="minPrice"
+                  type="number"
+                  min="0"
+                  step="1000"
+                  value={minPrice}
+                  onChange={(e) => setMinPrice(e.target.value)}
+                  placeholder="Từ (đ)"
+                  className="field mt-0 tabular-nums"
+                />
+              </div>
+              <div>
+                <label htmlFor={`${uid}-maxPrice`} className="sr-only">
+                  Giá tối đa
+                </label>
+                <input
+                  id={`${uid}-maxPrice`}
+                  name="maxPrice"
+                  type="number"
+                  min="0"
+                  step="1000"
+                  value={maxPrice}
+                  onChange={(e) => setMaxPrice(e.target.value)}
+                  placeholder="Đến (đ)"
+                  className="field mt-0 tabular-nums"
+                />
+              </div>
+            </div>
+          </div>
+        </div>
       </form>
 
-      {error && <div className="mt-5 p-4 rounded-lg bg-red-50 text-red-700 text-sm">{error}</div>}
-      {loading ? <div className="py-16 text-center">Đang tải...</div> : products.length === 0 ? <div className="mt-6 p-12 text-center bg-white border rounded-xl">Không tìm thấy sản phẩm phù hợp.</div> : <>
-        <div className="mt-6 grid sm:grid-cols-2 lg:grid-cols-4 gap-5">{products.map(p => <Link href={`/products/${p.id}`} key={p.id} className="bg-white rounded-xl border overflow-hidden hover:shadow-lg"><div className="h-44 bg-slate-100 relative flex items-center justify-center">{p.imageUrls?.[0] ? <img src={imageUrl(p.imageUrls[0])} alt={p.title} className="w-full h-full object-cover" /> : <Tag className="text-slate-300" />}{p.isExchange && <span className="absolute top-2 left-2 bg-emerald-600 text-white text-xs px-2 py-1 rounded"><RefreshCw className="inline w-3 h-3" /> Đổi</span>}</div><div className="p-4"><div className="text-xs text-slate-400">{p.categoryName}</div><h2 className="font-semibold mt-1 line-clamp-2 min-h-10">{p.title}</h2><div className="mt-2 font-bold text-rose-600">{money(p.price)}</div><div className="mt-3 text-xs text-slate-500 flex gap-1"><MapPin className="w-3.5 h-3.5 shrink-0" /> <span className="truncate">{p.campusLocation || "Chưa cập nhật"}</span></div><div className="mt-2 text-xs text-amber-500"><Star className="inline w-3 h-3 fill-current" /> {p.sellerTrustScore?.toFixed(1) ?? "-"}</div></div></Link>)}</div>
-        <div className="mt-8 flex items-center justify-center gap-3"><button disabled={page === 0} onClick={() => setPage(p => p - 1)} className="px-4 py-2 border rounded-lg disabled:opacity-40">← Trước</button><span className="text-sm">Trang {page + 1} / {Math.max(totalPages, 1)}</span><button disabled={page + 1 >= totalPages} onClick={() => setPage(p => p + 1)} className="px-4 py-2 border rounded-lg disabled:opacity-40">Sau →</button></div>
-      </>}
+      {/* Results Header + Sort */}
+      <div className="mt-5 flex flex-wrap items-center justify-between gap-3">
+        <p className="text-sm font-medium text-slate-500 tabular-nums">
+          {loading
+            ? "Đang tìm kiếm…"
+            : error
+              ? "Không thể lọc theo điều kiện vừa chọn"
+              : (
+                  <>
+                    Tìm thấy <strong className="text-slate-900">{totalElements}</strong> sản phẩm
+                  </>
+                )}
+        </p>
+
+        <div className="flex items-center gap-2">
+          <label
+            htmlFor={`${uid}-sort`}
+            className="text-xs font-semibold text-slate-500 whitespace-nowrap"
+          >
+            Sắp xếp:
+          </label>
+          <select
+            id={`${uid}-sort`}
+            name="sort"
+            value={sort}
+            onChange={(e) => {
+              const nextSort = e.target.value;
+              setSort(nextSort);
+              setQuery((prev) => ({
+                ...prev,
+                sort: nextSort,
+                page: 0,
+              }));
+            }}
+            className="rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs sm:text-sm font-medium text-slate-700 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20"
+          >
+            <option value="createdAt,desc">Mới nhất</option>
+            <option value="price,asc">Giá thấp → cao</option>
+            <option value="price,desc">Giá cao → thấp</option>
+            <option value="viewCount,desc">Xem nhiều nhất</option>
+          </select>
+        </div>
+      </div>
+
+      {error && (
+        <div className="mt-4">
+          <Notice>{error}</Notice>
+        </div>
+      )}
+
+      <div className="mt-5">
+        {loading ? (
+          <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-4">
+            {Array.from({ length: 8 }).map((_, idx) => (
+              <div
+                key={idx}
+                className="h-80 animate-pulse rounded-2xl border border-slate-200 bg-white"
+              >
+                <div className="aspect-[4/3] w-full bg-slate-100" />
+                <div className="space-y-2.5 p-4">
+                  <div className="h-3 w-24 rounded bg-slate-100" />
+                  <div className="h-4 w-full rounded bg-slate-100" />
+                  <div className="h-5 w-28 rounded bg-slate-100" />
+                </div>
+              </div>
+            ))}
+          </div>
+        ) : products.length === 0 ? (
+          <Empty title="Không tìm thấy sản phẩm phù hợp">
+            <p>Thử nới lỏng khoảng giá, đổi từ khóa hoặc chọn danh mục khác.</p>
+            {hasActiveFilters && (
+              <button
+                type="button"
+                onClick={handleReset}
+                className="mt-3 font-semibold text-blue-600 hover:underline"
+              >
+                Xóa tất cả bộ lọc
+              </button>
+            )}
+            {!hasActiveFilters && (
+              <Link
+                href="/post"
+                className="mt-3 inline-block font-semibold text-blue-600 hover:underline"
+              >
+                Đăng tin mới
+              </Link>
+            )}
+          </Empty>
+        ) : (
+          <>
+            <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-4">
+              {products.map((p, idx) => (
+                <ProductCard key={p.id} product={p} priority={idx < 4} />
+              ))}
+            </div>
+            <Pagination
+              page={query.page}
+              pages={totalPages}
+              onChange={(nextPage) =>
+                setQuery((prev) => ({ ...prev, page: nextPage }))
+              }
+            />
+          </>
+        )}
+      </div>
     </main>
-  </div>;
+  );
 }

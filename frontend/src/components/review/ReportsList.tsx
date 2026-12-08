@@ -1,6 +1,7 @@
 "use client";
-import { useState } from "react";
+import { useId, useState } from "react";
 import Link from "next/link";
+import { Flag, RefreshCw, ShieldCheck } from "lucide-react";
 import { useAuth } from "@/components/auth/AuthProvider";
 import { Empty, Modal, Notice, Pagination } from "@/components/ui";
 import { api, errorMessage, json } from "@/lib/api";
@@ -8,6 +9,7 @@ import { useApi } from "@/lib/use-api";
 import {
   dateTime,
   reasonLabels,
+  reportBadgeStyles,
   reportLabels,
   type Page,
   type Report,
@@ -24,41 +26,65 @@ export function ReportsList({ admin = false }: { admin?: boolean }) {
   const reports = useApi<Page<Report>>(
     allowed ? `/reports${admin ? "/admin" : ""}?${query}` : null,
   );
+
   if (!allowed)
     return <Notice>Bạn cần tài khoản quản trị viên để xử lý báo cáo.</Notice>;
+
+  const adminFilterTabs = [
+    { key: "OPEN", label: reportLabels.OPEN },
+    { key: "CONFIRMED", label: reportLabels.CONFIRMED },
+    { key: "DISMISSED", label: reportLabels.DISMISSED },
+    { key: "", label: "Tất cả báo cáo" },
+  ];
+
   return (
     <>
-      <div className="mb-5 flex flex-wrap items-end justify-between gap-3">
-        {admin && (
-          <label className="field-label max-w-xs">
-            Trạng thái
-            <select
-              value={status}
-              onChange={(event) => {
-                setStatus(event.target.value);
-                setPage(0);
-              }}
-              className="field"
-            >
-              <option value="">Tất cả báo cáo</option>
-              {Object.entries(reportLabels).map(([key, label]) => (
-                <option key={key} value={key}>
-                  {label}
-                </option>
-              ))}
-            </select>
-          </label>
+      <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
+        {admin ? (
+          <div className="flex flex-wrap gap-1.5">
+            {adminFilterTabs.map((tab) => {
+              const active = status === tab.key;
+              return (
+                <button
+                  key={tab.key || "all"}
+                  type="button"
+                  onClick={() => {
+                    setStatus(tab.key);
+                    setPage(0);
+                  }}
+                  className={`rounded-xl border px-3.5 py-2 text-xs font-semibold transition ${
+                    active
+                      ? "border-purple-600 bg-purple-600 text-white shadow-xs"
+                      : "border-slate-200 bg-white text-slate-600 hover:border-slate-300"
+                  }`}
+                >
+                  {tab.label}
+                </button>
+              );
+            })}
+          </div>
+        ) : (
+          <p className="text-sm text-slate-500 tabular-nums">
+            {reports.data
+              ? `${reports.data.totalElements} báo cáo đã gửi`
+              : "Đang tải…"}
+          </p>
         )}
-        <button onClick={reports.reload} className="btn-secondary">
+
+        <button type="button" onClick={reports.reload} className="btn-secondary text-xs">
+          <RefreshCw size={14} />
           Làm mới
         </button>
       </div>
+
       {reports.loading ? (
-        <p role="status">Đang tải báo cáo…</p>
+        <p role="status" className="py-12 text-center text-slate-500">
+          Đang tải báo cáo…
+        </p>
       ) : reports.error ? (
         <Notice>
           {reports.error}
-          <button onClick={reports.reload} className="ml-2 underline">
+          <button type="button" onClick={reports.reload} className="ml-2 underline">
             Thử lại
           </button>
         </Notice>
@@ -69,19 +95,28 @@ export function ReportsList({ admin = false }: { admin?: boolean }) {
               ? "Không có báo cáo trong bộ lọc này"
               : "Bạn chưa gửi báo cáo nào"
           }
+          icon={
+            admin ? (
+              <ShieldCheck className="mx-auto mb-3 text-emerald-500" size={38} />
+            ) : (
+              <Flag className="mx-auto mb-3 text-slate-400" size={38} />
+            )
+          }
         >
-          Có thể báo cáo tài khoản từ hồ sơ tín nhiệm hoặc chi tiết giao dịch.
+          {admin
+            ? "Hiện chưa có phản ánh nào phù hợp trạng thái đang chọn."
+            : "Bạn có thể báo cáo tài khoản từ trang sản phẩm, hồ sơ tín nhiệm hoặc chi tiết giao dịch."}
         </Empty>
       ) : (
         <div className="space-y-4">
           {reports.data.content.map((report) => (
             <article key={report.id} className="panel space-y-3">
-              <div className="flex flex-wrap justify-between gap-2">
-                <h2 className="font-bold">
-                  Báo cáo #{report.id} · {reasonLabels[report.reason]}
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h2 className="font-bold text-slate-900">
+                  Báo cáo #{report.id} · {reasonLabels[report.reason] || report.reason}
                 </h2>
                 <span
-                  className={`rounded-full px-3 py-1 text-xs font-semibold ${report.status === "OPEN" ? "bg-amber-50 text-amber-700" : "bg-slate-100 text-slate-600"}`}
+                  className={`rounded-full border px-3 py-1 text-xs font-semibold ${reportBadgeStyles[report.status]}`}
                 >
                   {reportLabels[report.status]}
                 </span>
@@ -92,7 +127,7 @@ export function ReportsList({ admin = false }: { admin?: boolean }) {
                     Người gửi:{" "}
                     <Link
                       href={`/users/${report.reporterId}`}
-                      className="text-blue-600"
+                      className="font-medium text-blue-600 hover:underline"
                     >
                       {report.reporterName}
                     </Link>{" "}
@@ -102,7 +137,7 @@ export function ReportsList({ admin = false }: { admin?: boolean }) {
                 Tài khoản bị báo cáo:{" "}
                 <Link
                   href={`/users/${report.reportedUserId}`}
-                  className="font-medium text-blue-600"
+                  className="font-semibold text-blue-600 hover:underline"
                 >
                   {report.reportedUserName}
                 </Link>
@@ -116,7 +151,7 @@ export function ReportsList({ admin = false }: { admin?: boolean }) {
                   {!admin && (
                     <Link
                       href={`/deals/${report.transactionId}`}
-                      className="ml-2 text-blue-600"
+                      className="ml-2 font-medium text-blue-600 hover:underline"
                     >
                       Xem giao dịch
                     </Link>
@@ -129,22 +164,22 @@ export function ReportsList({ admin = false }: { admin?: boolean }) {
                     href={report.evidenceUrl}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="inline-block text-sm text-blue-600 underline"
+                    className="inline-block text-sm font-medium text-blue-600 underline"
                   >
-                    Mở bằng chứng
+                    Mở liên kết bằng chứng
                   </a>
                 )}
               {report.resolutionNote && (
-                <div className="rounded-xl border border-emerald-100 bg-emerald-50 p-3 text-sm">
+                <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-sm">
                   <p className="font-semibold text-emerald-800">
                     Kết luận quản trị viên
                   </p>
-                  <p className="mt-1 whitespace-pre-wrap text-slate-600">
+                  <p className="mt-1 whitespace-pre-wrap text-slate-700">
                     {report.resolutionNote}
                   </p>
                 </div>
               )}
-              <div className="flex flex-wrap items-center justify-between gap-3 text-xs text-slate-400">
+              <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 pt-3 text-xs text-slate-400">
                 <p>
                   Gửi lúc {dateTime(report.createdAt)}
                   {report.resolvedAt &&
@@ -152,8 +187,9 @@ export function ReportsList({ admin = false }: { admin?: boolean }) {
                 </p>
                 {admin && report.status === "OPEN" && (
                   <button
+                    type="button"
                     onClick={() => setSelected(report)}
-                    className="btn-primary"
+                    className="btn-primary py-1.5 text-xs"
                   >
                     Xử lý báo cáo
                   </button>
@@ -163,6 +199,7 @@ export function ReportsList({ admin = false }: { admin?: boolean }) {
           ))}
         </div>
       )}
+
       {reports.data && (
         <Pagination
           page={page}
@@ -170,6 +207,7 @@ export function ReportsList({ admin = false }: { admin?: boolean }) {
           onChange={setPage}
         />
       )}
+
       {selected && (
         <ResolveModal
           report={selected}
@@ -180,6 +218,7 @@ export function ReportsList({ admin = false }: { admin?: boolean }) {
     </>
   );
 }
+
 function ResolveModal({
   report,
   onClose,
@@ -189,6 +228,7 @@ function ResolveModal({
   onClose: () => void;
   onSaved: () => void;
 }) {
+  const uid = useId();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   async function submit(event: React.FormEvent<HTMLFormElement>) {
@@ -217,27 +257,33 @@ function ResolveModal({
           Kiểm tra sự việc và bằng chứng trước khi kết luận. Kết quả sẽ hiển thị
           cho người gửi.
         </p>
-        <label className="field-label">
-          Kết quả
-          <select name="status" required defaultValue="" className="field">
+        <div>
+          <label htmlFor={`${uid}-status`} className="field-label">
+            Kết quả
+          </label>
+          <select id={`${uid}-status`} name="status" required defaultValue="" className="field">
             <option value="" disabled>
               Chọn kết quả xử lý
             </option>
             <option value="CONFIRMED">Xác minh có vi phạm</option>
             <option value="DISMISSED">Bác bỏ / không đủ bằng chứng</option>
           </select>
-        </label>
-        <label className="field-label">
-          Kết luận
+        </div>
+        <div>
+          <label htmlFor={`${uid}-note`} className="field-label">
+            Kết luận
+          </label>
           <textarea
+            id={`${uid}-note`}
             name="resolutionNote"
             required
             maxLength={1000}
             rows={4}
+            placeholder="Ghi rõ lý do xác minh hoặc bác bỏ…"
             className="field"
           />
-        </label>
-        <button disabled={busy} className="btn-primary w-full">
+        </div>
+        <button type="submit" disabled={busy} className="btn-primary w-full">
           {busy ? "Đang lưu…" : "Lưu kết luận"}
         </button>
       </form>

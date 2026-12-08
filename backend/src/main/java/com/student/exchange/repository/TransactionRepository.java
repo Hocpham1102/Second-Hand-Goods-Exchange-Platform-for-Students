@@ -21,4 +21,10 @@ public interface TransactionRepository extends JpaRepository<Transaction, Long>,
     @Query("SELECT COUNT(t) FROM Transaction t WHERE t.status = com.student.exchange.entity.DealStatus.COMPLETED " +
            "AND (t.requester.id = :userId OR t.owner.id = :userId)")
     long countCompleted(@Param("userId") Long userId);
+
+    @Query("SELECT COUNT(t) > 0 FROM Transaction t WHERE (t.product.id = :productId OR t.offeredProduct.id = :productId) AND t.status IN :statuses")
+    boolean existsActiveDealForProduct(@Param("productId") Long productId, @Param("statuses") List<DealStatus> statuses);
+
+    @Query("SELECT COUNT(t) > 0 FROM Transaction t WHERE t.product.id = :productId OR t.offeredProduct.id = :productId")
+    boolean existsAnyDealForProduct(@Param("productId") Long productId);
 }

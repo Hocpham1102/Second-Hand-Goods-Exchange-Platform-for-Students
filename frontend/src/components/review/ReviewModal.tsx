@@ -1,5 +1,5 @@
 "use client";
-import { useState } from "react";
+import { useId, useState } from "react";
 import { Star } from "lucide-react";
 import { api, errorMessage, json } from "@/lib/api";
 import { Modal, Notice } from "@/components/ui";
@@ -15,6 +15,7 @@ export function ReviewModal({
   onClose: () => void;
   onSaved: () => void;
 }) {
+  const uid = useId();
   const [rating, setRating] = useState(5);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -67,9 +68,12 @@ export function ReviewModal({
           </div>
           <p className="mt-1 text-sm text-amber-700">{rating} / 5 sao</p>
         </fieldset>
-        <label className="field-label">
-          Nhận xét
+        <div>
+          <label htmlFor={`${uid}-comment`} className="field-label">
+            Nhận xét
+          </label>
           <textarea
+            id={`${uid}-comment`}
             name="comment"
             required
             maxLength={1000}
@@ -77,7 +81,7 @@ export function ReviewModal({
             className="field"
             placeholder="Đúng hẹn, món đồ đúng mô tả, thái độ trao đổi…"
           />
-        </label>
+        </div>
         <button disabled={busy} className="btn-primary w-full">
           {busy ? "Đang gửi…" : "Gửi đánh giá"}
         </button>

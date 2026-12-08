@@ -1,5 +1,5 @@
 "use client";
-import { useState } from "react";
+import { useId, useState } from "react";
 import { api, errorMessage, json } from "@/lib/api";
 import { reasonLabels } from "@/lib/types";
 import { Modal, Notice } from "@/components/ui";
@@ -17,6 +17,7 @@ export function ReportModal({
   onClose: () => void;
   onSaved: () => void;
 }) {
+  const uid = useId();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   async function submit(event: React.FormEvent<HTMLFormElement>) {
@@ -49,19 +50,24 @@ export function ReportModal({
           {dealId ? `Liên quan giao dịch #${dealId}. ` : ""}Quản trị viên sẽ xem
           xét thông tin và bằng chứng của bạn.
         </p>
-        <label className="field-label">
-          Lý do
-          <select name="reason" className="field">
+        <div>
+          <label htmlFor={`${uid}-reason`} className="field-label">
+            Lý do
+          </label>
+          <select id={`${uid}-reason`} name="reason" className="field">
             {Object.entries(reasonLabels).map(([key, label]) => (
               <option key={key} value={key}>
                 {label}
               </option>
             ))}
           </select>
-        </label>
-        <label className="field-label">
-          Mô tả sự việc
+        </div>
+        <div>
+          <label htmlFor={`${uid}-description`} className="field-label">
+            Mô tả sự việc
+          </label>
           <textarea
+            id={`${uid}-description`}
             name="description"
             required
             minLength={10}
@@ -70,10 +76,13 @@ export function ReportModal({
             className="field"
             placeholder="Nêu thời điểm, sự việc và thông tin liên quan (ít nhất 10 ký tự)…"
           />
-        </label>
-        <label className="field-label">
-          Liên kết bằng chứng (không bắt buộc)
+        </div>
+        <div>
+          <label htmlFor={`${uid}-evidenceUrl`} className="field-label">
+            Liên kết bằng chứng (không bắt buộc)
+          </label>
           <input
+            id={`${uid}-evidenceUrl`}
             name="evidenceUrl"
             type="url"
             pattern="https?://.*"
@@ -81,7 +90,7 @@ export function ReportModal({
             className="field"
             placeholder="https://…"
           />
-        </label>
+        </div>
         <p className="text-xs text-slate-500">
           Báo cáo chưa xác minh không làm thay đổi điểm tín nhiệm. Bạn có thể
           theo dõi kết quả ở trang Báo cáo.

@@ -111,6 +111,9 @@ public class WebSocketConfig implements WebSocketMessageBrokerConfigurer {
             return "JWT WebSocket không hợp lệ hoặc đã hết hạn.";
         try {
             UserDetails user = userDetailsService.loadUserByUsername(jwtUtils.getUsernameFromToken(token));
+            if (!user.isAccountNonLocked() || !user.isEnabled()) {
+                return "Tài khoản đã bị khóa.";
+            }
             accessor.setUser(new UsernamePasswordAuthenticationToken(user, null, user.getAuthorities()));
             return null;
         } catch (RuntimeException e) {

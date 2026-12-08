@@ -38,10 +38,10 @@ public class User {
 
     private String campus;
 
+    @Column(length = 500)
     private String avatarUrl;
 
-    @Builder.Default
-    private Double trustScore = 5.0;
+    private Double trustScore;
 
     @Enumerated(EnumType.STRING)
     @Column(nullable = false)

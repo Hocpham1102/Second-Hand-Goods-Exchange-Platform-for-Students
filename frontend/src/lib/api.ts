@@ -1,3 +1,10 @@
+import type { Product } from "./types";
+
+export type { Product };
+
+export const AUTH_TOKEN_KEY = "campus-token";
+export const AUTH_EVENT = "campus-auth";
+
 export class ApiError extends Error {
   constructor(
     message: string,
@@ -6,49 +13,311 @@ export class ApiError extends Error {
     super(message);
   }
 }
+
+export interface ApiResponse<T> {
+  success: boolean;
+  message: string;
+  data: T;
+}
+
+export interface AuthUser {
+  token?: string | null;
+  type?: string;
+  id: number;
+  studentCode: string;
+  fullName: string;
+  email?: string | null;
+  phone?: string | null;
+  avatarUrl?: string | null;
+  role: string;
+  status: string;
+  isVerified: boolean;
+  universityName?: string | null;
+  campus?: string | null;
+  trustScore: number | null;
+}
+
+export interface UserProfile {
+  id: number;
+  studentCode: string;
+  email?: string | null;
+  fullName: string;
+  phone?: string | null;
+  universityName?: string | null;
+  campus?: string | null;
+  avatarUrl?: string | null;
+  trustScore: number | null;
+  role: string;
+  status: string;
+  isVerified: boolean;
+  createdAt?: string;
+}
+
+export interface AdminStats {
+  totalUsers: number;
+  activeUsers: number;
+  lockedUsers: number;
+  verifiedUsers: number;
+  totalProducts: number;
+}
+
+export interface AdminUser {
+  id: number;
+  studentCode: string;
+  email?: string | null;
+  fullName: string;
+  phone?: string | null;
+  universityName?: string | null;
+  campus?: string | null;
+  trustScore: number | null;
+  role: string;
+  status: string;
+  isVerified: boolean;
+  productCount: number;
+  createdAt: string;
+}
+
+export interface PageResponse<T> {
+  content: T[];
+  number: number;
+  size?: number;
+  totalPages: number;
+  totalElements: number;
+  first?: boolean;
+  last?: boolean;
+}
+
+export interface Category {
+  id: number;
+  name: string;
+  slug?: string;
+  description?: string | null;
+  icon?: string | null;
+}
+
+export interface ProductPayload {
+  title: string;
+  description?: string | null;
+  price: number | null;
+  isExchange: boolean;
+  exchangeTarget?: string | null;
+  itemCondition?: string | null;
+  campusLocation?: string | null;
+  categoryId: number;
+  imageUrls: string[];
+}
+
+export function getAuthToken(): string | null {
+  if (typeof window === "undefined") return null;
+  return localStorage.getItem(AUTH_TOKEN_KEY);
+}
+
+export function setAuthToken(token: string) {
+  if (typeof window === "undefined") return;
+  localStorage.setItem(AUTH_TOKEN_KEY, token);
+  localStorage.removeItem("token");
+  window.dispatchEvent(new Event(AUTH_EVENT));
+}
+
+export function clearAuthToken() {
+  if (typeof window === "undefined") return;
+  localStorage.removeItem(AUTH_TOKEN_KEY);
+  localStorage.removeItem("token");
+  window.dispatchEvent(new Event(AUTH_EVENT));
+}
+
+export function json(data: unknown): string {
+  return JSON.stringify(data);
+}
+
+export function errorMessage(error: unknown): string {
+  if (error instanceof Error) return error.message;
+  if (typeof error === "string" && error.trim()) return error;
+  return "Không thể xử lý yêu cầu. Vui lòng thử lại.";
+}
+
+const inflightGets = new Map<string, Promise<ApiResponse<unknown>>>();
+
+export async function request<T>(
+  path: string,
+  options: RequestInit = {},
+): Promise<ApiResponse<T>> {
+  const method = (options.method || "GET").toUpperCase();
+  const headers = new Headers(options.headers);
+  const token = getAuthToken();
+  if (token) headers.set("Authorization", `Bearer ${token}`);
+  if (options.body && !(options.body instanceof FormData) && !headers.has("Content-Type")) {
+    headers.set("Content-Type", "application/json");
+  }
+
+  const canDedupe = method === "GET" && !options.signal && !options.body;
+  const dedupKey = canDedupe ? `${token || ""}:${path}` : "";
+
+  if (canDedupe) {
+    const existing = inflightGets.get(dedupKey);
+    if (existing) {
+      return existing as Promise<ApiResponse<T>>;
+    }
+  }
+
+  const exec = (async (): Promise<ApiResponse<T>> => {
+    let response: Response;
+    try {
+      response = await fetch(
+        `${process.env.NEXT_PUBLIC_API_URL || "/api/v1"}${path}`,
+        { ...options, headers, cache: "no-store" },
+      );
+    } catch {
+      throw new ApiError("Không kết nối được máy chủ. Vui lòng thử lại.", 0);
+    }
+
+    const body = (await response.json().catch(() => null)) as ApiResponse<T> | null;
+    if (!response.ok || !body?.success) {
+      if (
+        response.status === 401 &&
+        typeof window !== "undefined" &&
+        localStorage.getItem(AUTH_TOKEN_KEY) === token
+      ) {
+        clearAuthToken();
+      }
+      const details =
+        body?.data && typeof body.data === "object"
+          ? Object.values(body.data).join(". ")
+          : "";
+      throw new ApiError(
+        details ||
+          body?.message ||
+          (response.status === 401 || response.status === 403
+            ? "Vui lòng đăng nhập hoặc kiểm tra quyền truy cập."
+            : "Không thể xử lý yêu cầu. Vui lòng thử lại."),
+        response.status,
+      );
+    }
+    return body;
+  })();
+
+  if (canDedupe) {
+    inflightGets.set(dedupKey, exec as Promise<ApiResponse<unknown>>);
+    exec.finally(() => {
+      if (inflightGets.get(dedupKey) === exec) {
+        inflightGets.delete(dedupKey);
+      }
+    }).catch(() => {});
+  }
+
+  return exec;
+}
+
 export async function api<T>(
   path: string,
   options: RequestInit = {},
 ): Promise<T> {
-  const headers = new Headers(options.headers);
-  const token =
-    typeof window !== "undefined" ? localStorage.getItem("campus-token") : null;
-  if (token) headers.set("Authorization", `Bearer ${token}`);
-  if (options.body && !(options.body instanceof FormData))
-    headers.set("Content-Type", "application/json");
-  let response: Response;
-  try {
-    response = await fetch(
-      `${process.env.NEXT_PUBLIC_API_URL || "/api/v1"}${path}`,
-      { ...options, headers, cache: "no-store" },
-    );
-  } catch {
-    throw new ApiError("Không kết nối được máy chủ. Vui lòng thử lại.", 0);
+  const res = await request<T>(path, options);
+  return res.data;
+}
+
+export function imageUrl(path?: string | null): string {
+  if (!path) return "";
+  if (/^https?:\/\//i.test(path)) return path;
+  const apiBase = process.env.NEXT_PUBLIC_API_URL || "/api/v1";
+  const originBase = apiBase.replace(/\/api\/v1\/?$/, "").replace(/\/+$/, "");
+  if (/^https?:\/\//i.test(originBase)) {
+    return `${originBase}${path.startsWith("/") ? "" : "/"}${path}`;
   }
-  const body = await response.json().catch(() => null);
-  if (!response.ok || !body?.success) {
-    if (
-      response.status === 401 &&
-      typeof window !== "undefined" &&
-      localStorage.getItem("campus-token") === token
-    ) {
-      localStorage.removeItem("campus-token");
-      window.dispatchEvent(new Event("campus-auth"));
-    }
-    const details =
-      body?.data && typeof body.data === "object"
-        ? Object.values(body.data).join(". ")
-        : "";
-    throw new ApiError(
-      details ||
-        body?.message ||
-        (response.status === 401 || response.status === 403
-          ? "Vui lòng đăng nhập hoặc kiểm tra quyền truy cập."
-          : "Không thể xử lý yêu cầu. Vui lòng thử lại."),
-      response.status,
-    );
+  return path;
+}
+
+export async function getCategories(): Promise<Category[]> {
+  return api<Category[]>("/categories");
+}
+
+export const categoryApi = {
+  list: () => request<Category[]>("/categories"),
+  create: (data: { name: string; slug?: string; description?: string; icon?: string }) =>
+    request<Category>("/categories", {
+      method: "POST",
+      body: JSON.stringify(data),
+    }),
+  update: (id: number, data: { name: string; slug?: string; description?: string; icon?: string }) =>
+    request<Category>(`/categories/${id}`, {
+      method: "PUT",
+      body: JSON.stringify(data),
+    }),
+  remove: (id: number) =>
+    request<void>(`/categories/${id}`, {
+      method: "DELETE",
+    }),
+};
+
+export async function getProducts(params?: {
+  keyword?: string;
+  categoryId?: string | number;
+  sellerId?: string | number;
+  campus?: string;
+  isExchange?: boolean;
+  minPrice?: string | number;
+  maxPrice?: string | number;
+  page?: number;
+  size?: number;
+  sort?: string;
+}): Promise<PageResponse<Product>> {
+  const searchParams = new URLSearchParams();
+  if (params?.keyword?.trim()) searchParams.set("keyword", params.keyword.trim());
+  if (params?.categoryId !== undefined && params.categoryId !== "") {
+    searchParams.set("categoryId", String(params.categoryId));
   }
-  return body.data as T;
+  if (params?.sellerId !== undefined && params.sellerId !== "") {
+    searchParams.set("sellerId", String(params.sellerId));
+  }
+  if (params?.campus?.trim()) searchParams.set("campus", params.campus.trim());
+  if (params?.isExchange !== undefined) {
+    searchParams.set("isExchange", String(params.isExchange));
+  }
+  if (params?.minPrice !== undefined && params.minPrice !== "") {
+    searchParams.set("minPrice", String(params.minPrice));
+  }
+  if (params?.maxPrice !== undefined && params.maxPrice !== "") {
+    searchParams.set("maxPrice", String(params.maxPrice));
+  }
+  if (params?.page !== undefined) searchParams.set("page", String(params.page));
+  if (params?.size !== undefined) searchParams.set("size", String(params.size));
+  if (params?.sort) searchParams.set("sort", params.sort);
+  const query = searchParams.toString();
+  return api<PageResponse<Product>>(`/products${query ? `?${query}` : ""}`);
+}
+
+export async function getProductById(id: string | number): Promise<Product> {
+  return api<Product>(`/products/${id}`);
+}
+
+export async function createProduct(payload: ProductPayload): Promise<Product> {
+  return api<Product>("/products", {
+    method: "POST",
+    body: json(payload),
+  });
+}
+
+export async function updateProduct(
+  id: string | number,
+  payload: ProductPayload,
+): Promise<Product> {
+  return api<Product>(`/products/${id}`, {
+    method: "PUT",
+    body: json(payload),
+  });
+}
+
+export async function deleteProduct(id: string | number): Promise<void> {
+  await api<void>(`/products/${id}`, { method: "DELETE" });
+}
+
+export async function uploadImage(file: File): Promise<{ url: string }> {
+  const form = new FormData();
+  form.set("file", file);
+  return api<{ url: string }>("/upload", {
+    method: "POST",
+    body: form,
+  });
 }
 
 export const authApi = {
@@ -141,7 +410,6 @@ export const adminApi = {
     });
   },
 };
-
 
 export interface ChatConversation {
   id: number;

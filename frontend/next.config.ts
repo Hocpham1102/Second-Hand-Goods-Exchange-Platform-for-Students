@@ -6,6 +6,9 @@ const nextConfig: NextConfig = {
     return [
       { source: "/api/v1/:path*", destination: `${backend}/api/v1/:path*` },
       { source: "/uploads/:path*", destination: `${backend}/uploads/:path*` },
+      { source: "/ws", destination: `${backend}/ws` },
+      { source: "/ws/:path*", destination: `${backend}/ws/:path*` },
+      { source: "/ws-native", destination: `${backend}/ws-native` },
     ];
   },
 };

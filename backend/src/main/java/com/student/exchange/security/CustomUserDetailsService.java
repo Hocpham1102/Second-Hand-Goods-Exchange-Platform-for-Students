@@ -1,6 +1,7 @@
 package com.student.exchange.security;
 
 import com.student.exchange.entity.User;
+import com.student.exchange.entity.UserStatus;
 import com.student.exchange.repository.UserRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
@@ -24,9 +25,14 @@ public class CustomUserDetailsService implements UserDetailsService {
                 .or(() -> userRepository.findByEmail(username))
                 .orElseThrow(() -> new UsernameNotFoundException("Không tìm thấy người dùng với MSSV: " + username));
 
+        boolean accountNonLocked = user.getStatus() != UserStatus.LOCKED;
         return new org.springframework.security.core.userdetails.User(
                 user.getStudentCode(),
                 user.getPassword(),
+                true,
+                true,
+                true,
+                accountNonLocked,
                 Collections.singletonList(new SimpleGrantedAuthority(user.getRole().name()))
         );
     }

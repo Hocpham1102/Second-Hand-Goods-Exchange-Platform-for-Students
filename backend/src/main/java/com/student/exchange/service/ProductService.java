@@ -4,13 +4,16 @@ import com.student.exchange.dto.ProductDtos.ProductCreateRequest;
 import com.student.exchange.dto.ProductDtos.ProductResponse;
 import com.student.exchange.dto.ProductDtos.ProductUpdateRequest;
 import com.student.exchange.entity.Category;
+import com.student.exchange.entity.DealStatus;
 import com.student.exchange.entity.Product;
 import com.student.exchange.entity.ProductStatus;
 import com.student.exchange.entity.User;
 import com.student.exchange.repository.CategoryRepository;
+import com.student.exchange.repository.ConversationRepository;
 import com.student.exchange.repository.ProductRepository;
-import com.student.exchange.repository.UserRepository;
 import com.student.exchange.repository.ReviewRepository;
+import com.student.exchange.repository.TransactionRepository;
+import com.student.exchange.repository.UserRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -28,11 +31,14 @@ public class ProductService {
     private final CategoryRepository categoryRepository;
     private final UserRepository userRepository;
     private final ReviewRepository reviewRepository;
+    private final TransactionRepository transactionRepository;
+    private final ConversationRepository conversationRepository;
 
     @Transactional(readOnly = true)
     public Page<ProductResponse> searchProducts(
             String keyword,
             Long categoryId,
+            Long sellerId,
             String campus,
             Boolean isExchange,
             java.math.BigDecimal minPrice,
@@ -53,6 +59,7 @@ public class ProductService {
                 ProductStatus.AVAILABLE,
                 normalize(keyword),
                 categoryId,
+                sellerId,
                 normalize(campus),
                 isExchange,
                 minPrice,
@@ -105,15 +112,21 @@ public class ProductService {
 
     @Transactional
     public ProductResponse updateProduct(Long id, ProductUpdateRequest request, String userIdentifier) {
-        Product product = findProduct(id);
+        Product product = findLockedProduct(id);
         ensureOwner(product, userIdentifier);
+        if (product.getStatus() != ProductStatus.AVAILABLE) {
+            throw DealException.conflict("Không thể sửa tin đang giữ chỗ, đã hoàn tất hoặc đã ẩn");
+        }
+        if (!Boolean.TRUE.equals(request.getIsExchange()) && request.getPrice() == null) {
+            throw new IllegalArgumentException("Tin bán cần có giá; hoặc bật nhận đề nghị đổi đồ");
+        }
         Category category = findCategory(request.getCategoryId());
 
         product.setTitle(request.getTitle().trim());
         product.setDescription(request.getDescription());
         product.setPrice(request.getPrice());
         product.setIsExchange(Boolean.TRUE.equals(request.getIsExchange()));
-        product.setExchangeTarget(request.getExchangeTarget());
+        product.setExchangeTarget(Boolean.TRUE.equals(request.getIsExchange()) ? request.getExchangeTarget() : null);
         product.setItemCondition(request.getItemCondition());
         product.setCampusLocation(hasText(request.getCampusLocation()) ? request.getCampusLocation().trim() : product.getSeller().getCampus());
         product.setCategory(category);
@@ -127,13 +140,30 @@ public class ProductService {
 
     @Transactional
     public void deleteProduct(Long id, String userIdentifier) {
-        Product product = findProduct(id);
+        Product product = findLockedProduct(id);
         ensureOwner(product, userIdentifier);
+        if (product.getStatus() == ProductStatus.RESERVED
+                || product.getStatus() == ProductStatus.COMPLETED
+                || transactionRepository.existsActiveDealForProduct(id, List.of(DealStatus.PENDING, DealStatus.RESERVED))) {
+            throw DealException.conflict("Không thể xóa sản phẩm đang giữ chỗ, đã hoàn tất hoặc đang có đề nghị giao dịch");
+        }
+        if (product.getStatus() == ProductStatus.HIDDEN) {
+            return;
+        }
+        if (transactionRepository.existsAnyDealForProduct(id)) {
+            product.setStatus(ProductStatus.HIDDEN);
+            productRepository.save(product);
+            return;
+        }
+
+        product.getImageUrls().clear();
+        productRepository.flush();
+        conversationRepository.clearProductReference(id);
         productRepository.delete(product);
     }
 
-    private Product findProduct(Long id) {
-        return productRepository.findById(id)
+    private Product findLockedProduct(Long id) {
+        return productRepository.findLockedById(id)
                 .orElseThrow(() -> new IllegalArgumentException("Không tìm thấy sản phẩm với id: " + id));
     }
 
@@ -185,6 +215,8 @@ public class ProductService {
                 .viewCount(product.getViewCount())
                 .sellerId(product.getSeller().getId())
                 .sellerName(product.getSeller().getFullName())
+                .sellerAvatarUrl(product.getSeller().getAvatarUrl())
+                .sellerVerified(Boolean.TRUE.equals(product.getSeller().getIsVerified()))
                 .sellerTrustScore(average == null ? null : Math.round(average * 100.0) / 100.0)
                 .categoryId(product.getCategory().getId())
                 .categoryName(product.getCategory().getName())

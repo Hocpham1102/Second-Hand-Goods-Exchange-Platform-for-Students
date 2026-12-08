@@ -26,6 +26,7 @@ public class DealService {
     private final ReviewRepository reviews;
     private final ReportRepository reports;
     private final ProductService productService;
+    private final NotificationService notificationService;
     private final EntityManager entityManager;
 
     public User currentUser(String username) {
@@ -97,7 +98,16 @@ public class DealService {
                 .agreedPrice(request.type() == DealType.PURCHASE ? target.getPrice() : null)
                 .meetingPlace(request.meetingPlace().trim()).meetingTime(request.meetingTime())
                 .message(request.message() == null ? null : request.message().trim()).build();
-        return response(transactions.saveAndFlush(deal));
+        Transaction saved = transactions.saveAndFlush(deal);
+        String actionLabel = request.type() == DealType.BARTER ? "đề nghị trao đổi" : "đề nghị mua";
+        notificationService.notifyDeal(
+                target.getSeller(),
+                requester,
+                NotificationService.TYPE_DEAL_PROPOSED,
+                requester.getFullName() + " đã gửi " + actionLabel + " cho \"" + target.getTitle() + "\".",
+                saved.getId()
+        );
+        return response(saved);
     }
 
     @Transactional
@@ -113,6 +123,13 @@ public class DealService {
         if (deal.getOfferedProduct() != null) deal.getOfferedProduct().setStatus(ProductStatus.RESERVED);
         deal.setStatus(DealStatus.RESERVED);
         deal.setAcceptedAt(LocalDateTime.now());
+        notificationService.notifyDeal(
+                deal.getRequester(),
+                user,
+                NotificationService.TYPE_DEAL_ACCEPTED,
+                user.getFullName() + " đã chấp nhận đề nghị giao dịch cho \"" + deal.getProduct().getTitle() + "\".",
+                deal.getId()
+        );
         // All mutations lock products in ascending id order before locking a deal.
         // This serializes overlapping proposals, including an item offered in several deals.
         for (Transaction competing : transactions.findCompeting(DealStatus.PENDING, id, itemIds(deal))) {
@@ -121,6 +138,13 @@ public class DealService {
             if (other.getStatus() == DealStatus.PENDING) {
                 other.setStatus(DealStatus.REJECTED);
                 other.setClosingReason("Món đồ đã được giữ chỗ trong một giao dịch khác");
+                notificationService.notifyDeal(
+                        other.getRequester(),
+                        other.getOwner(),
+                        NotificationService.TYPE_DEAL_REJECTED,
+                        "Đề nghị cho \"" + other.getProduct().getTitle() + "\" đã tự động đóng vì món đồ được giữ chỗ trong giao dịch khác.",
+                        other.getId()
+                );
             }
         }
         return response(deal);
@@ -134,6 +158,13 @@ public class DealService {
         requireStatus(deal, DealStatus.PENDING);
         deal.setStatus(DealStatus.REJECTED);
         deal.setClosingReason(request.reason().trim());
+        notificationService.notifyDeal(
+                deal.getRequester(),
+                user,
+                NotificationService.TYPE_DEAL_REJECTED,
+                user.getFullName() + " đã từ chối đề nghị cho \"" + deal.getProduct().getTitle() + "\".",
+                deal.getId()
+        );
         return response(deal);
     }
 
@@ -153,6 +184,13 @@ public class DealService {
         }
         deal.setStatus(DealStatus.CANCELLED);
         deal.setClosingReason(request.reason().trim());
+        notificationService.notifyDeal(
+                otherParty(deal, user),
+                user,
+                NotificationService.TYPE_DEAL_CANCELLED,
+                user.getFullName() + " đã hủy giao dịch cho \"" + deal.getProduct().getTitle() + "\".",
+                deal.getId()
+        );
         return response(deal);
     }
 
@@ -169,6 +207,13 @@ public class DealService {
         future(request.meetingTime());
         deal.setMeetingPlace(request.meetingPlace().trim());
         deal.setMeetingTime(request.meetingTime());
+        notificationService.notifyDeal(
+                otherParty(deal, user),
+                user,
+                NotificationService.TYPE_DEAL_MEETING,
+                user.getFullName() + " đã cập nhật lịch hẹn cho \"" + deal.getProduct().getTitle() + "\".",
+                deal.getId()
+        );
         return response(deal);
     }
 
@@ -180,14 +225,41 @@ public class DealService {
         // A repeated confirmation is safe, even after the other party completed the deal.
         if (deal.getStatus() == DealStatus.COMPLETED) return response(deal);
         requireStatus(deal, DealStatus.RESERVED);
+        boolean changed = false;
         if (deal.getRequester().getId().equals(user.getId())) {
-            if (deal.getRequesterConfirmedAt() == null) deal.setRequesterConfirmedAt(LocalDateTime.now());
-        } else if (deal.getOwnerConfirmedAt() == null) deal.setOwnerConfirmedAt(LocalDateTime.now());
+            if (deal.getRequesterConfirmedAt() == null) {
+                deal.setRequesterConfirmedAt(LocalDateTime.now());
+                changed = true;
+            }
+        } else if (deal.getOwnerConfirmedAt() == null) {
+            deal.setOwnerConfirmedAt(LocalDateTime.now());
+            changed = true;
+        }
         if (deal.getRequesterConfirmedAt() != null && deal.getOwnerConfirmedAt() != null) {
             deal.setStatus(DealStatus.COMPLETED);
             deal.setCompletedAt(LocalDateTime.now());
             deal.getProduct().setStatus(ProductStatus.COMPLETED);
             if (deal.getOfferedProduct() != null) deal.getOfferedProduct().setStatus(ProductStatus.COMPLETED);
+        }
+        if (changed) {
+            User recipient = otherParty(deal, user);
+            if (deal.getStatus() == DealStatus.COMPLETED) {
+                notificationService.notifyDeal(
+                        recipient,
+                        user,
+                        NotificationService.TYPE_DEAL_COMPLETED,
+                        "Giao dịch cho \"" + deal.getProduct().getTitle() + "\" đã hoàn tất.",
+                        deal.getId()
+                );
+            } else {
+                notificationService.notifyDeal(
+                        recipient,
+                        user,
+                        NotificationService.TYPE_DEAL_CONFIRMED,
+                        user.getFullName() + " đã xác nhận hoàn tất giao dịch cho \"" + deal.getProduct().getTitle() + "\".",
+                        deal.getId()
+                );
+            }
         }
         return response(deal);
     }
@@ -214,6 +286,7 @@ public class DealService {
         User user = users.findById(userId).orElseThrow(() -> DealException.missing("Không tìm thấy sinh viên"));
         Double average = reviews.averageRating(userId);
         return new DealDtos.TrustResponse(userId, user.getFullName(), user.getUniversityName(),
+                user.getAvatarUrl(), user.getCampus(), Boolean.TRUE.equals(user.getIsVerified()),
                 average == null ? null : round(average), reviews.countByRecipientId(userId),
                 transactions.countCompleted(userId), reports.countByReportedUserIdAndStatus(userId, ReportStatus.CONFIRMED));
     }
@@ -272,6 +345,9 @@ public class DealService {
     public void participant(Transaction deal, User user) {
         if (!deal.getRequester().getId().equals(user.getId()) && !deal.getOwner().getId().equals(user.getId()))
             throw new AccessDeniedException("Bạn không tham gia giao dịch này");
+    }
+    private User otherParty(Transaction deal, User user) {
+        return deal.getRequester().getId().equals(user.getId()) ? deal.getOwner() : deal.getRequester();
     }
     private double round(Double value) { return Math.round(value * 100.0) / 100.0; }
     private DealDtos.Person person(User user) { return new DealDtos.Person(user.getId(), user.getFullName(), user.getStudentCode()); }

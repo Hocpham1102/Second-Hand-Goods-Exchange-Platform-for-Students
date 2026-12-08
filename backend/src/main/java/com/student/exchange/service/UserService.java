@@ -40,8 +40,18 @@ public class UserService {
         user.setPhone(request.getPhone());
         user.setUniversityName(request.getUniversityName());
         user.setCampus(request.getCampus());
-        if (StringUtils.hasText(request.getAvatarUrl())) {
-            user.setAvatarUrl(request.getAvatarUrl());
+        if (request.getAvatarUrl() != null) {
+            String trimmedAvatar = request.getAvatarUrl().trim();
+            if (StringUtils.hasText(trimmedAvatar)) {
+                if (!trimmedAvatar.startsWith("/uploads/")
+                        && !trimmedAvatar.regionMatches(true, 0, "http://", 0, 7)
+                        && !trimmedAvatar.regionMatches(true, 0, "https://", 0, 8)) {
+                    throw new IllegalArgumentException("URL ảnh đại diện phải bắt đầu bằng /uploads/, http:// hoặc https://");
+                }
+                user.setAvatarUrl(trimmedAvatar);
+            } else {
+                user.setAvatarUrl(null);
+            }
         }
 
         User updated = userRepository.save(user);

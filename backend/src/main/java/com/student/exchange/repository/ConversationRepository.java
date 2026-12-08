@@ -2,6 +2,7 @@ package com.student.exchange.repository;
 
 import com.student.exchange.entity.Conversation;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import java.util.List;
@@ -34,4 +35,8 @@ public interface ConversationRepository extends JpaRepository<Conversation, Long
         where c.id = :id and (c.buyer.id = :userId or c.seller.id = :userId)
         """)
     Optional<Conversation> findAccessible(@Param("id") Long id, @Param("userId") Long userId);
+
+    @Modifying(flushAutomatically = true)
+    @Query("update Conversation c set c.product = null where c.product.id = :productId")
+    int clearProductReference(@Param("productId") Long productId);
 }

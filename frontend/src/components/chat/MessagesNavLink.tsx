@@ -27,8 +27,10 @@ export default function MessagesNavLink() {
   const pathname = usePathname();
   const [count, setCount] = useState(0);
 
+  const userId = user?.id;
+
   useEffect(() => {
-    if (!user || !token) return;
+    if (!userId || !token) return;
     let active = true;
     fetchUnread().then((value) => { if (active && value !== null) setCount(value); });
 
@@ -39,8 +41,11 @@ export default function MessagesNavLink() {
     });
     // Kết nối lại sau khi rớt mạng -> lấy lại số chính xác.
     let wasConnected = client.isConnected;
+    let hasDropped = false;
     const offStatus = client.onStatusChange((connected) => {
-      if (connected && !wasConnected) {
+      if (!connected && wasConnected) hasDropped = true;
+      if (connected && hasDropped) {
+        hasDropped = false;
         fetchUnread().then((value) => { if (active && value !== null) setCount(value); });
       }
       wasConnected = connected;
@@ -52,7 +57,7 @@ export default function MessagesNavLink() {
       offStatus();
       release();
     };
-  }, [user, token]);
+  }, [userId, token]);
 
   // Hiện số tin chưa đọc trên tiêu đề tab trình duyệt, vd: "(3) CampusExchange".
   useEffect(() => {
@@ -69,21 +74,21 @@ export default function MessagesNavLink() {
     <Link
       href="/chat"
       aria-label={count > 0 ? `Tin nhắn, ${count} tin chưa đọc` : "Tin nhắn"}
-      className={`relative flex items-center gap-1.5 rounded-lg px-2 py-2 text-sm font-semibold hover:bg-blue-50 hover:text-blue-600 ${active ? "text-blue-600" : "text-slate-600"}`}
+      className={`relative flex h-8 w-8 sm:h-10 lg:w-auto items-center justify-center gap-1.5 rounded-full lg:rounded-xl lg:px-2.5 text-sm font-semibold transition-colors hover:bg-blue-50 hover:text-blue-600 ${active ? "text-blue-600 bg-blue-50/70" : "text-slate-600"}`}
     >
       <span className="relative">
         <MessageCircle className="h-5 w-5" />
         {count > 0 && (
-          <span className="absolute -right-2.5 -top-2 flex">
+          <span className="absolute -right-2 -top-1.5 flex">
             {/* vòng sáng nhấp nháy để dễ nhận biết có tin mới */}
             <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-rose-500 opacity-60" />
-            <span data-testid="chat-unread-badge" className="relative inline-flex min-w-[18px] items-center justify-center rounded-full bg-rose-600 px-1 text-[10px] font-bold leading-[18px] text-white ring-2 ring-white">
+            <span data-testid="chat-unread-badge" className="relative inline-flex min-w-[18px] items-center justify-center rounded-full bg-rose-600 px-1 text-[10px] font-bold leading-[18px] text-white ring-2 ring-white tabular-nums">
               {label}
             </span>
           </span>
         )}
       </span>
-      <span className="hidden sm:inline">Tin nhắn</span>
+      <span className="hidden lg:inline">Tin nhắn</span>
     </Link>
   );
 }

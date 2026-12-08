@@ -57,6 +57,8 @@ public class AuthDtos {
         private String studentCode;
         private String fullName;
         private String email;
+        private String phone;
+        private String avatarUrl;
         private String role;
         private String status;
         private Boolean isVerified;

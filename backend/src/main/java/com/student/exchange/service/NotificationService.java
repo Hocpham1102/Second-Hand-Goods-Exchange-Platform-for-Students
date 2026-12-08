@@ -14,6 +14,13 @@ import java.util.List;
 @RequiredArgsConstructor
 public class NotificationService {
     public static final String TYPE_NEW_MESSAGE = "NEW_MESSAGE";
+    public static final String TYPE_DEAL_PROPOSED = "DEAL_PROPOSED";
+    public static final String TYPE_DEAL_ACCEPTED = "DEAL_ACCEPTED";
+    public static final String TYPE_DEAL_REJECTED = "DEAL_REJECTED";
+    public static final String TYPE_DEAL_CANCELLED = "DEAL_CANCELLED";
+    public static final String TYPE_DEAL_MEETING = "DEAL_MEETING";
+    public static final String TYPE_DEAL_CONFIRMED = "DEAL_CONFIRMED";
+    public static final String TYPE_DEAL_COMPLETED = "DEAL_COMPLETED";
 
     private final NotificationRepository notifications;
     private final RealtimePublisher realtime;
@@ -64,6 +71,19 @@ public class NotificationService {
         realtime.toUser(recipient.getStudentCode(), RealtimePublisher.QUEUE_NOTIFICATIONS, toResponse(saved));
     }
 
+    @Transactional
+    public void notifyDeal(User recipient, User sender, String type, String content, Long dealId) {
+        Notification saved = notifications.save(Notification.builder()
+                .recipient(recipient)
+                .sender(sender)
+                .type(type)
+                .content(truncate(content, 300))
+                .referenceId(dealId)
+                .read(false)
+                .build());
+        realtime.toUser(recipient.getStudentCode(), RealtimePublisher.QUEUE_NOTIFICATIONS, toResponse(saved));
+    }
+
     /** Khi người dùng đã đọc tin trong một cuộc trò chuyện thì thông báo tương ứng cũng được coi là đã đọc. */
     @Transactional
     public void markConversationNotificationsRead(User user, Long conversationId) {
@@ -84,6 +104,7 @@ public class NotificationService {
     }
 
     private static String truncate(String value, int max) {
+        if (value == null) return "";
         return value.length() <= max ? value : value.substring(0, max - 1) + "…";
     }
 }

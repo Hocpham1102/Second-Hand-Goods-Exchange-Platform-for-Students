@@ -1,6 +1,6 @@
 "use client";
 import Link from "next/link";
-import { useState } from "react";
+import { useId, useState } from "react";
 import {
   ArrowLeftRight,
   CalendarDays,
@@ -143,11 +143,11 @@ export function DealCard({
       {(deal.status === "RESERVED" || deal.status === "COMPLETED") && (
         <div className="grid gap-2 rounded-xl border border-slate-100 p-3 text-sm sm:grid-cols-2">
           {[
-            [deal.requester.fullName, deal.requesterConfirmedAt],
-            [deal.owner.fullName, deal.ownerConfirmedAt],
-          ].map(([name, at]) => (
+            { key: "requester", name: deal.requester.fullName, at: deal.requesterConfirmedAt },
+            { key: "owner", name: deal.owner.fullName, at: deal.ownerConfirmedAt },
+          ].map(({ key, name, at }) => (
             <p
-              key={name}
+              key={key}
               className={`flex items-center gap-2 ${at ? "text-emerald-700" : "text-slate-500"}`}
             >
               <CheckCircle2 size={17} />
@@ -295,6 +295,11 @@ export function DealCard({
   );
 }
 
+function normalizeMeetingTime(raw: FormDataEntryValue | null) {
+  const value = String(raw || "").trim();
+  return value.length === 16 ? `${value}:00` : value;
+}
+
 function ActionModal({
   action,
   deal,
@@ -306,6 +311,7 @@ function ActionModal({
   onClose: () => void;
   onSaved: () => void;
 }) {
+  const uid = useId();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const titles: Record<Action, string> = {
@@ -324,7 +330,7 @@ function ActionModal({
       action === "meeting"
         ? {
             meetingPlace: form.get("meetingPlace"),
-            meetingTime: `${form.get("meetingTime")}:00`,
+            meetingTime: normalizeMeetingTime(form.get("meetingTime")),
           }
         : action === "cancel" || action === "reject"
           ? { reason: form.get("reason") }
@@ -368,17 +374,28 @@ function ActionModal({
                 : ""}
               . Giao dịch hoàn tất khi cả hai bên cùng xác nhận.
             </p>
-            <label className="flex items-start gap-2 text-sm">
-              <input type="checkbox" required className="mt-1" />
-              Tôi đã giao nhận và đồng ý xác nhận. Sau bước này không thể hủy
-              hoặc đổi lịch.
+            <label htmlFor={`${uid}-confirm-check`} className="flex items-start gap-2 text-sm cursor-pointer">
+              <input
+                id={`${uid}-confirm-check`}
+                name="confirmCheck"
+                type="checkbox"
+                required
+                className="mt-1 h-4 w-4 rounded border-slate-300 text-blue-600 focus:ring-blue-500"
+              />
+              <span>
+                Tôi đã giao nhận và đồng ý xác nhận. Sau bước này không thể hủy
+                hoặc đổi lịch.
+              </span>
             </label>
           </>
         )}
         {(action === "cancel" || action === "reject") && (
-          <label className="field-label">
-            Lý do
+          <div>
+            <label htmlFor={`${uid}-reason`} className="field-label">
+              Lý do
+            </label>
             <textarea
+              id={`${uid}-reason`}
               name="reason"
               required
               maxLength={500}
@@ -390,23 +407,29 @@ function ActionModal({
                 Món đồ đang giữ chỗ sẽ được mở lại cho giao dịch khác.
               </span>
             )}
-          </label>
+          </div>
         )}
         {action === "meeting" && (
           <>
-            <label className="field-label">
-              Địa điểm gặp
+            <div>
+              <label htmlFor={`${uid}-meetingPlace`} className="field-label">
+                Địa điểm gặp
+              </label>
               <input
+                id={`${uid}-meetingPlace`}
                 name="meetingPlace"
                 required
                 maxLength={300}
                 defaultValue={deal.meetingPlace}
                 className="field"
               />
-            </label>
-            <label className="field-label">
-              Thời gian hẹn
+            </div>
+            <div>
+              <label htmlFor={`${uid}-meetingTime`} className="field-label">
+                Thời gian hẹn
+              </label>
               <input
+                id={`${uid}-meetingTime`}
                 name="meetingTime"
                 type="datetime-local"
                 required
@@ -417,7 +440,7 @@ function ActionModal({
                 }
                 className="field"
               />
-            </label>
+            </div>
             <p className="text-xs text-slate-500">
               Hãy thống nhất với đối tác trước khi đổi lịch.
             </p>

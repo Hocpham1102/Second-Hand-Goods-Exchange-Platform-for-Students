@@ -27,7 +27,8 @@ public class AdminService {
             Role role,
             Pageable pageable
     ) {
-        Page<User> users = userRepository.searchUsers(keyword, status, role, pageable);
+        String normalizedKeyword = (keyword != null && !keyword.trim().isEmpty()) ? keyword.trim() : null;
+        Page<User> users = userRepository.searchUsers(normalizedKeyword, status, role, pageable);
         return users.map(this::mapToAdminUserResponse);
     }
 

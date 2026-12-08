@@ -1,23 +1,26 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useId, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/context/AuthContext";
+import { BrandLogo } from "@/components/BrandLogo";
 import {
-  UserCheck,
-  Lock,
-  User,
-  Mail,
-  Phone,
-  School,
-  MapPin,
   AlertCircle,
   ArrowRight,
-  ShieldCheck,
+  Eye,
+  EyeOff,
+  Lock,
+  Mail,
+  MapPin,
+  Phone,
+  School,
+  User,
+  UserCheck,
 } from "lucide-react";
 
 export default function RegisterPage() {
+  const uid = useId();
   const [formData, setFormData] = useState({
     studentCode: "",
     fullName: "",
@@ -27,6 +30,7 @@ export default function RegisterPage() {
     universityName: "Đại học Bách Khoa",
     campus: "KTX Khu A",
   });
+  const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const { register } = useAuth();
@@ -64,133 +68,176 @@ export default function RegisterPage() {
   };
 
   return (
-    <div className="flex-1 flex items-center justify-center p-4 sm:p-6 lg:p-8 bg-gradient-to-b from-blue-50/50 to-slate-100/60">
-      <div className="max-w-lg w-full bg-white rounded-2xl shadow-xl border border-slate-200/80 p-6 sm:p-8">
+    <div className="flex flex-1 items-center justify-center bg-gradient-to-b from-blue-50/50 to-slate-100/70 p-4 sm:p-6 lg:p-8">
+      <div className="w-full max-w-lg rounded-2xl border border-slate-200 bg-white p-6 shadow-xl sm:p-8">
         {/* Header */}
-        <div className="text-center mb-6">
-          <div className="w-14 h-14 mx-auto rounded-2xl bg-gradient-to-tr from-emerald-600 to-teal-600 text-white flex items-center justify-center mb-3 shadow-lg shadow-emerald-500/25">
-            <ShieldCheck className="w-7 h-7" />
+        <div className="mb-6 text-center">
+          <div className="mb-3 flex justify-center">
+            <BrandLogo size="lg" showText={false} />
           </div>
-          <h1 className="text-2xl font-bold text-slate-900 tracking-tight">Đăng Ký Tài Khoản Sinh Viên</h1>
-          <p className="text-xs text-slate-500 mt-1">
-            Đăng ký bằng Mã Số Sinh Viên để bắt đầu trao đổi & mua bán đồ dùng
+          <h1 className="text-2xl font-bold tracking-tight text-slate-900">
+            Đăng ký tài khoản sinh viên
+          </h1>
+          <p className="mx-auto mt-1.5 max-w-sm text-sm text-slate-500 text-balance">
+            Đăng ký bằng Mã số sinh viên để bắt đầu trao đổi &amp; mua bán đồ dùng
           </p>
         </div>
 
         {/* Error alert */}
         {error && (
-          <div className="mb-4 p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs flex items-start gap-2">
-            <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+          <div
+            role="alert"
+            className="mb-4 flex items-start gap-2 rounded-xl border border-rose-200 bg-rose-50 p-3 text-xs text-rose-700"
+          >
+            <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
             <span>{error}</span>
           </div>
         )}
 
         {/* Form */}
         <form onSubmit={handleSubmit} className="space-y-4">
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+          <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
             <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">
-                Mã Số Sinh Viên (MSSV) <span className="text-rose-500">*</span>
+              <label
+                htmlFor={`${uid}-studentCode`}
+                className="mb-1 block text-xs font-semibold text-slate-700"
+              >
+                Mã số sinh viên (MSSV) <span className="text-rose-500">*</span>
               </label>
               <div className="relative">
-                <UserCheck className="absolute left-3 top-2.5 w-4 h-4 text-slate-400" />
+                <UserCheck className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
                 <input
+                  id={`${uid}-studentCode`}
                   type="text"
                   name="studentCode"
                   required
+                  autoComplete="username"
                   placeholder="20210001"
                   value={formData.studentCode}
                   onChange={handleChange}
-                  className="w-full pl-9 pr-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:bg-white focus:border-blue-500 focus:outline-none"
+                  className="w-full rounded-xl border border-slate-200 bg-slate-50 py-2 pl-9 pr-3 text-sm text-slate-800 focus:border-blue-500 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/20"
                 />
               </div>
             </div>
 
             <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">
-                Họ và Tên <span className="text-rose-500">*</span>
+              <label
+                htmlFor={`${uid}-fullName`}
+                className="mb-1 block text-xs font-semibold text-slate-700"
+              >
+                Họ và tên <span className="text-rose-500">*</span>
               </label>
               <div className="relative">
-                <User className="absolute left-3 top-2.5 w-4 h-4 text-slate-400" />
+                <User className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
                 <input
+                  id={`${uid}-fullName`}
                   type="text"
                   name="fullName"
                   required
+                  autoComplete="name"
                   placeholder="Nguyễn Văn An"
                   value={formData.fullName}
                   onChange={handleChange}
-                  className="w-full pl-9 pr-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:bg-white focus:border-blue-500 focus:outline-none"
+                  className="w-full rounded-xl border border-slate-200 bg-slate-50 py-2 pl-9 pr-3 text-sm text-slate-800 focus:border-blue-500 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/20"
                 />
               </div>
             </div>
           </div>
 
           <div>
-            <label className="block text-xs font-semibold text-slate-700 mb-1">
-              Mật Khẩu <span className="text-rose-500">*</span>
+            <label
+              htmlFor={`${uid}-password`}
+              className="mb-1 block text-xs font-semibold text-slate-700"
+            >
+              Mật khẩu <span className="text-rose-500">*</span>
             </label>
             <div className="relative">
-              <Lock className="absolute left-3 top-2.5 w-4 h-4 text-slate-400" />
+              <Lock className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
               <input
-                type="password"
+                id={`${uid}-password`}
+                type={showPassword ? "text" : "password"}
                 name="password"
                 required
+                minLength={6}
+                autoComplete="new-password"
                 placeholder="Tối thiểu 6 ký tự"
                 value={formData.password}
                 onChange={handleChange}
-                className="w-full pl-9 pr-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:bg-white focus:border-blue-500 focus:outline-none"
+                className="w-full rounded-xl border border-slate-200 bg-slate-50 py-2 pl-9 pr-10 text-sm text-slate-800 focus:border-blue-500 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/20"
               />
+              <button
+                type="button"
+                onClick={() => setShowPassword((prev) => !prev)}
+                aria-label={showPassword ? "Ẩn mật khẩu" : "Hiện mật khẩu"}
+                className="absolute right-2.5 top-1.5 rounded-lg p-1 text-slate-400 hover:bg-slate-200/70 hover:text-slate-700"
+              >
+                {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+              </button>
             </div>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+          <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
             <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">
-                Email Sinh Viên (Không bắt buộc)
+              <label
+                htmlFor={`${uid}-email`}
+                className="mb-1 block text-xs font-semibold text-slate-700"
+              >
+                Email sinh viên (không bắt buộc)
               </label>
               <div className="relative">
-                <Mail className="absolute left-3 top-2.5 w-4 h-4 text-slate-400" />
+                <Mail className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
                 <input
+                  id={`${uid}-email`}
                   type="email"
                   name="email"
+                  autoComplete="email"
                   placeholder="an.nv@edu.vn"
                   value={formData.email}
                   onChange={handleChange}
-                  className="w-full pl-9 pr-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:bg-white focus:border-blue-500 focus:outline-none"
+                  className="w-full rounded-xl border border-slate-200 bg-slate-50 py-2 pl-9 pr-3 text-sm text-slate-800 focus:border-blue-500 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/20"
                 />
               </div>
             </div>
 
             <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">
-                Số Điện Thoại / Zalo
+              <label
+                htmlFor={`${uid}-phone`}
+                className="mb-1 block text-xs font-semibold text-slate-700"
+              >
+                Số điện thoại / Zalo
               </label>
               <div className="relative">
-                <Phone className="absolute left-3 top-2.5 w-4 h-4 text-slate-400" />
+                <Phone className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
                 <input
+                  id={`${uid}-phone`}
                   type="tel"
                   name="phone"
+                  autoComplete="tel"
                   placeholder="0987654321"
                   value={formData.phone}
                   onChange={handleChange}
-                  className="w-full pl-9 pr-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:bg-white focus:border-blue-500 focus:outline-none"
+                  className="w-full rounded-xl border border-slate-200 bg-slate-50 py-2 pl-9 pr-3 text-sm text-slate-800 focus:border-blue-500 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/20"
                 />
               </div>
             </div>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+          <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
             <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">
-                Trường Đại Học
+              <label
+                htmlFor={`${uid}-university`}
+                className="mb-1 block text-xs font-semibold text-slate-700"
+              >
+                Trường đại học
               </label>
               <div className="relative">
-                <School className="absolute left-3 top-2.5 w-4 h-4 text-slate-400" />
+                <School className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
                 <select
+                  id={`${uid}-university`}
                   name="universityName"
                   value={formData.universityName}
                   onChange={handleChange}
-                  className="w-full pl-9 pr-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:bg-white focus:border-blue-500 focus:outline-none"
+                  className="w-full rounded-xl border border-slate-200 bg-slate-50 py-2 pl-9 pr-3 text-sm text-slate-800 focus:border-blue-500 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/20"
                 >
                   <option value="Đại học Bách Khoa">Đại học Bách Khoa</option>
                   <option value="Đại học Khoa Học Tự Nhiên">Đại học Khoa Học Tự Nhiên</option>
@@ -203,16 +250,20 @@ export default function RegisterPage() {
             </div>
 
             <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">
-                Khuôn Viên / KTX Thường Trú
+              <label
+                htmlFor={`${uid}-campus`}
+                className="mb-1 block text-xs font-semibold text-slate-700"
+              >
+                Khuôn viên / KTX thường trú
               </label>
               <div className="relative">
-                <MapPin className="absolute left-3 top-2.5 w-4 h-4 text-slate-400" />
+                <MapPin className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
                 <select
+                  id={`${uid}-campus`}
                   name="campus"
                   value={formData.campus}
                   onChange={handleChange}
-                  className="w-full pl-9 pr-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:bg-white focus:border-blue-500 focus:outline-none"
+                  className="w-full rounded-xl border border-slate-200 bg-slate-50 py-2 pl-9 pr-3 text-sm text-slate-800 focus:border-blue-500 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/20"
                 >
                   <option value="KTX Khu A">KTX Khu A</option>
                   <option value="KTX Khu B">KTX Khu B</option>
@@ -227,10 +278,10 @@ export default function RegisterPage() {
           <button
             type="submit"
             disabled={loading}
-            className="w-full mt-2 py-3 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl font-semibold text-sm shadow-md shadow-emerald-600/30 transition-all flex items-center justify-center gap-2 disabled:opacity-50"
+            className="btn-primary mt-2 w-full py-3"
           >
-            {loading ? "Đang xử lý đăng ký..." : "Hoàn Tất Đăng Ký"}
-            <ArrowRight className="w-4 h-4" />
+            {loading ? "Đang xử lý đăng ký..." : "Hoàn tất đăng ký"}
+            <ArrowRight className="h-4 w-4" />
           </button>
         </form>
 

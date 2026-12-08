@@ -41,7 +41,6 @@ public class AuthService {
                 .universityName(request.getUniversityName())
                 .campus(request.getCampus())
                 .role(Role.ROLE_STUDENT)
-                .trustScore(5.0)
                 .isVerified(false)
                 .build();
 
@@ -83,6 +82,8 @@ public class AuthService {
                 .studentCode(user.getStudentCode())
                 .fullName(user.getFullName())
                 .email(user.getEmail())
+                .phone(user.getPhone())
+                .avatarUrl(user.getAvatarUrl())
                 .role(user.getRole().name())
                 .status(user.getStatus().name())
                 .isVerified(user.getIsVerified())

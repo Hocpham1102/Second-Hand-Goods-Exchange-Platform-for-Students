@@ -26,6 +26,8 @@ public class UserDtos {
         private String phone;
         private String universityName;
         private String campus;
+
+        @Size(max = 500, message = "URL ảnh đại diện tối đa 500 ký tự")
         private String avatarUrl;
     }
 
@@ -54,6 +56,8 @@ public class UserDtos {
         private String phone;
         private String universityName;
         private String campus;
+
+        @Size(max = 500, message = "URL ảnh đại diện tối đa 500 ký tự")
         private String avatarUrl;
         private Double trustScore;
         private String role;

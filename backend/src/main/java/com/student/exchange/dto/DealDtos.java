@@ -33,6 +33,7 @@ public class DealDtos {
                            LocalDateTime completedAt, LocalDateTime createdAt,
                            List<ReviewResponse> reviews) {}
     public record TrustResponse(Long userId, String fullName, String universityName,
+                                String avatarUrl, String campus, Boolean isVerified,
                                 Double trustScore, long reviewCount, long completedDeals,
                                 long confirmedReports) {}
 }

@@ -24,17 +24,22 @@ public interface ProductRepository extends JpaRepository<Product, Long> {
 
     Page<Product> findByStatus(ProductStatus status, Pageable pageable);
     int countBySeller(com.student.exchange.entity.User seller);
+    boolean existsByCategoryId(Long categoryId);
 
     @Query("SELECT p FROM Product p WHERE p.status = :status " +
            "AND (CAST(:keyword AS string) IS NULL OR LOWER(p.title) LIKE LOWER(CONCAT('%', CAST(:keyword AS string), '%')) " +
            "     OR LOWER(p.description) LIKE LOWER(CONCAT('%', CAST(:keyword AS string), '%'))) " +
            "AND (:categoryId IS NULL OR p.category.id = :categoryId) " +
+           "AND (:sellerId IS NULL OR p.seller.id = :sellerId) " +
            "AND (CAST(:campus AS string) IS NULL OR LOWER(p.campusLocation) LIKE LOWER(CONCAT('%', CAST(:campus AS string), '%'))) " +
-           "AND (:isExchange IS NULL OR p.isExchange = :isExchange)")
+           "AND (:isExchange IS NULL OR p.isExchange = :isExchange) " +
+           "AND (:minPrice IS NULL OR p.price >= :minPrice) " +
+           "AND (:maxPrice IS NULL OR p.price <= :maxPrice)")
     Page<Product> searchProducts(
             @Param("status") ProductStatus status,
             @Param("keyword") String keyword,
             @Param("categoryId") Long categoryId,
+            @Param("sellerId") Long sellerId,
             @Param("campus") String campus,
             @Param("isExchange") Boolean isExchange,
             @Param("minPrice") java.math.BigDecimal minPrice,

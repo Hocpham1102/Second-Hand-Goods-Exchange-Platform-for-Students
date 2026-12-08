@@ -33,6 +33,7 @@ public class ProductController {
     public ResponseEntity<ApiResponse<Page<ProductResponse>>> getProducts(
             @RequestParam(required = false) String keyword,
             @RequestParam(required = false) Long categoryId,
+            @RequestParam(required = false) Long sellerId,
             @RequestParam(required = false) String campus,
             @RequestParam(required = false) Boolean isExchange,
             @RequestParam(required = false) BigDecimal minPrice,
@@ -46,7 +47,7 @@ public class ProductController {
         Pageable pageable = PageRequest.of(safePage, safeSize, parseSort(sort));
 
         Page<ProductResponse> result = productService.searchProducts(
-                keyword, categoryId, campus, isExchange, minPrice, maxPrice, pageable
+                keyword, categoryId, sellerId, campus, isExchange, minPrice, maxPrice, pageable
         );
         return ResponseEntity.ok(ApiResponse.ok(result));
     }

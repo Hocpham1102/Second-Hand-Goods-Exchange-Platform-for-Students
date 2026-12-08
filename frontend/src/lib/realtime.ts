@@ -127,13 +127,20 @@ export class RealtimeClient {
 
   private connect() {
     if (this.stopped) return;
-    const apiBase = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8080/api/v1";
-    const httpBase = apiBase.replace(/\/api\/v1\/?$/, "");
+    const apiBase = process.env.NEXT_PUBLIC_API_URL || "/api/v1";
+    const httpBase = apiBase.replace(/\/api\/v1\/?$/, "").replace(/\/+$/, "");
+    const isAbsolute = /^https?:\/\//i.test(httpBase);
+    const sockJsUrl = isAbsolute ? `${httpBase}/ws` : `${httpBase}/ws`;
+    const wsOrigin =
+      typeof window !== "undefined" ? window.location.origin : "http://localhost:3000";
+    const nativeWsUrl = isAbsolute
+      ? `${httpBase.replace(/^http/i, "ws")}/ws-native`
+      : `${wsOrigin.replace(/^http/i, "ws")}${httpBase}/ws-native`;
     // Mặc định: STOMP qua SockJS (endpoint /ws). SockJS tự chuyển sang xhr-streaming / long-polling
     // khi mạng hoặc proxy chặn WebSocket. Đặt NEXT_PUBLIC_WS_TRANSPORT=native để dùng WebSocket thuần.
     const socket: WebSocket = process.env.NEXT_PUBLIC_WS_TRANSPORT === "native"
-      ? new WebSocket(`${httpBase.replace(/^http/, "ws")}/ws-native`)
-      : (new SockJS(`${httpBase}/ws`) as unknown as WebSocket);
+      ? new WebSocket(nativeWsUrl)
+      : (new SockJS(sockJsUrl) as unknown as WebSocket);
     this.buffer = "";
     this.socket = socket;
 

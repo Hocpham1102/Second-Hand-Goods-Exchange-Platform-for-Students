@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" fill="none">
+  <defs>
+    <linearGradient id="ce-bg" x1="4" y1="4" x2="44" y2="44" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#1D4ED8" />
+      <stop offset="100%" stop-color="#2563EB" />
+    </linearGradient>
+    <linearGradient id="ce-accent" x1="28" y1="12" x2="40" y2="24" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#34D399" />
+      <stop offset="100%" stop-color="#10B981" />
+    </linearGradient>
+  </defs>
+  <rect x="2" y="2" width="44" height="44" rx="13" fill="url(#ce-bg)" />
+  <rect x="2.75" y="2.75" width="42.5" height="42.5" rx="12.25" stroke="#FFFFFF" stroke-opacity="0.16" stroke-width="1.5" />
+  <!-- Campus roof / open book frame -->
+  <path d="M13 20.5L24 13.5L35 20.5" stroke="#FFFFFF" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" />
+  <!-- Exchange circular arrows -->
+  <path d="M16.5 24.5C17.8 21.8 20.6 20 23.8 20H29.5" stroke="#FFFFFF" stroke-width="2.5" stroke-linecap="round" />
+  <path d="M27 17.3L30 20L27 22.7" stroke="url(#ce-accent)" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" />
+  <path d="M31.5 27.5C30.2 30.2 27.4 32 24.2 32H18.5" stroke="#FFFFFF" stroke-width="2.5" stroke-linecap="round" />
+  <path d="M21 29.3L18 32L21 34.7" stroke="url(#ce-accent)" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" />
+  <!-- Campus badge dot -->
+  <circle cx="34.5" cy="13.5" r="3" fill="#34D399" />
+</svg>
