@@ -5,6 +5,7 @@ import {
   useAuth as useRootAuth,
   type RegisterInput,
 } from "@/components/auth/AuthProvider";
+import type { UserProfile } from "@/lib/api";
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   return <>{children}</>;
@@ -27,7 +28,8 @@ export function useAuth() {
     token,
     isLoading: loading,
     isAdmin,
-    login: loginWithCredentials,
+    login: (studentCode: string, password: string): Promise<UserProfile | null> =>
+      loginWithCredentials(studentCode, password),
     register: (data: RegisterInput) => register(data),
     logout,
     refreshUser: refresh,

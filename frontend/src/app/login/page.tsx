@@ -31,8 +31,8 @@ export default function LoginPage() {
     setLoading(true);
 
     try {
-      await login(studentCode.trim(), password);
-      router.push("/");
+      const loggedInUser = await login(studentCode.trim(), password);
+      router.push(loggedInUser?.role === "ROLE_ADMIN" ? "/admin" : "/");
     } catch (err: unknown) {
       if (err instanceof Error) {
         setError(err.message);

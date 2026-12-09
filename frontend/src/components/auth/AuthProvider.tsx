@@ -9,6 +9,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { usePathname, useRouter } from "next/navigation";
 import {
   Eye,
   EyeOff,
@@ -54,7 +55,7 @@ interface AuthContextValue {
   isAdmin: boolean;
   login: () => void;
   openLoginModal: () => void;
-  loginWithCredentials: (studentCode: string, password: string) => Promise<void>;
+  loginWithCredentials: (studentCode: string, password: string) => Promise<UserProfile | null>;
   register: (data: RegisterInput) => Promise<void>;
   logout: () => void;
   refresh: () => Promise<void>;
@@ -143,7 +144,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     };
   }, [refresh]);
 
-  const applyAuthSession = useCallback(async (authUser: AuthUser) => {
+  const applyAuthSession = useCallback(async (authUser: AuthUser): Promise<UserProfile | null> => {
     const authToken = authUser.token || "";
     if (!authToken) {
       throw new Error("Máy chủ chưa cấp phiên đăng nhập.");
@@ -156,20 +157,25 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       const profileRes = await userApi.getProfile();
       if (getAuthToken() === authToken) {
         setUser(profileRes.data);
+        return profileRes.data;
       }
+      return null;
     } catch {
+      const fallback = toFallbackProfile(authUser);
       if (getAuthToken() === authToken) {
-        setUser(toFallbackProfile(authUser));
+        setUser(fallback);
+        return fallback;
       }
+      return null;
     } finally {
       setLoading(false);
     }
   }, []);
 
   const loginWithCredentials = useCallback(
-    async (studentCode: string, password: string) => {
+    async (studentCode: string, password: string): Promise<UserProfile | null> => {
       const res = await authApi.login({ studentCode, password });
-      await applyAuthSession(res.data);
+      return applyAuthSession(res.data);
     },
     [applyAuthSession],
   );
@@ -244,10 +250,12 @@ function AuthModal({
   onRegister,
 }: {
   onClose: () => void;
-  onLogin: (studentCode: string, password: string) => Promise<void>;
+  onLogin: (studentCode: string, password: string) => Promise<UserProfile | null>;
   onRegister: (data: RegisterInput) => Promise<void>;
 }) {
   const uid = useId();
+  const router = useRouter();
+  const pathname = usePathname();
   const [isRegister, setIsRegister] = useState(false);
   const [studentCode, setStudentCode] = useState("");
   const [fullName, setFullName] = useState("");
@@ -275,10 +283,16 @@ function AuthModal({
           universityName,
           campus,
         });
+        onClose();
       } else {
-        await onLogin(studentCode.trim(), password);
+        const loggedInUser = await onLogin(studentCode.trim(), password);
+        onClose();
+        const isAlreadyAdminRoute =
+          pathname === "/admin" || pathname?.startsWith("/admin/");
+        if (loggedInUser?.role === "ROLE_ADMIN" && !isAlreadyAdminRoute) {
+          router.push("/admin");
+        }
       }
-      onClose();
     } catch (err) {
       setError(errorMessage(err));
     } finally {

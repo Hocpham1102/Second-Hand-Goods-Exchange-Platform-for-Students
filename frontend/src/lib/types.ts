@@ -119,6 +119,7 @@ export interface Report {
   reason: string;
   description: string;
   evidenceUrl: string | null;
+  evidenceUrls: string[];
   status: ReportStatus;
   resolutionNote: string | null;
   createdAt: string;

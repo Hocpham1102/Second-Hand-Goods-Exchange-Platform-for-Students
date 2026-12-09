@@ -34,7 +34,7 @@ public class WebSocketConfig implements WebSocketMessageBrokerConfigurer {
     private final ApplicationContext applicationContext;
 
     /** Danh sách origin, phân tách bằng dấu phẩy. Cấu hình qua app.websocket.allowed-origins. */
-    @Value("${app.websocket.allowed-origins:http://localhost:3000,http://127.0.0.1:3000}")
+    @Value("${app.websocket.allowed-origins}")
     private String allowedOrigins;
 
     @Override
@@ -56,7 +56,10 @@ public class WebSocketConfig implements WebSocketMessageBrokerConfigurer {
     @Override
     public void registerStompEndpoints(StompEndpointRegistry registry) {
         String[] origins = Arrays.stream(allowedOrigins.split(","))
-                .map(String::trim).filter(StringUtils::hasText).toArray(String[]::new);
+                .map(String::trim)
+                .map(origin -> origin.replaceAll("/+$", ""))
+                .filter(StringUtils::hasText)
+                .toArray(String[]::new);
         // /ws: STOMP qua SockJS (tự chuyển sang xhr-streaming/long-polling nếu mạng chặn WebSocket).
         registry.addEndpoint("/ws").setAllowedOriginPatterns(origins).withSockJS();
         // /ws-native: STOMP qua WebSocket thuần (dùng cho công cụ test, Postman...).

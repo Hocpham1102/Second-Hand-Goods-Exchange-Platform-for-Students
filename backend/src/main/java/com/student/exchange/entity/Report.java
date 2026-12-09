@@ -4,6 +4,8 @@ import jakarta.persistence.*;
 import lombok.*;
 import org.hibernate.annotations.CreationTimestamp;
 import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.List;
 
 @Entity
 @Table(name = "reports", indexes = @Index(name = "idx_report_status", columnList = "status"))
@@ -23,6 +25,12 @@ public class Report {
     private String description;
     @Column(length = 1000)
     private String evidenceUrl;
+    @ElementCollection
+    @CollectionTable(name = "report_evidence_urls", joinColumns = @JoinColumn(name = "report_id"))
+    @OrderColumn(name = "sort_order")
+    @Column(name = "url", length = 1000, nullable = false)
+    @Builder.Default
+    private List<String> evidenceUrls = new ArrayList<>();
     @Enumerated(EnumType.STRING) @Column(nullable = false) @Builder.Default
     private ReportStatus status = ReportStatus.OPEN;
     @ManyToOne(fetch = FetchType.LAZY) @JoinColumn(name = "resolved_by_id")

@@ -15,6 +15,7 @@ import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 
 @Component
 @RequiredArgsConstructor
@@ -39,7 +40,9 @@ public class DataInitializer implements CommandLineRunner {
     }
 
     private void seedDemoData() {
-        // 1. Seed 5 danh mục mặc định (idempotent theo slug)
+        LocalDateTime now = LocalDateTime.now();
+
+        // 1. Seed & sync 5 danh mục mặc định (idempotent theo slug / name)
         Category catBooks = ensureCategory(
                 "Giáo Trình & Tài Liệu",
                 "giao-trinh",
@@ -71,7 +74,7 @@ public class DataInitializer implements CommandLineRunner {
                 "Activity"
         );
 
-        // 2. Seed tài khoản sinh viên & quản trị viên mẫu (idempotent theo studentCode)
+        // 2. Seed & sync 7 tài khoản sinh viên & quản trị viên mẫu (idempotent theo studentCode / email)
         User studentAn = ensureUser(
                 "20210001", "Nguyễn Văn An", "student@university.edu.vn", "0987654321",
                 "Đại học Bách Khoa", "Ký túc xá Khu A", Role.ROLE_STUDENT, UserStatus.ACTIVE, true, "123456"
@@ -101,7 +104,7 @@ public class DataInitializer implements CommandLineRunner {
                 "Đại học Sư Phạm Kỹ Thuật", "Khu trọ ngoài KTX", Role.ROLE_STUDENT, UserStatus.LOCKED, false, "123456"
         );
 
-        // 3. Seed sản phẩm phong phú cho đủ cả 5 danh mục, cập nhật ảnh nếu sản phẩm cũ chưa có ảnh
+        // 3. Seed & đồng bộ 17 sản phẩm trên đủ 5 danh mục, cập nhật ảnh/mô tả/địa điểm mới nhất
         Product bookDsa = ensureProduct(
                 "Giáo trình Cấu trúc dữ liệu & Giải thuật (Mới 95%)",
                 "Sách ít ghi chú, đầy đủ bài tập và lời giải minh họa cho sinh viên IT năm 2.",
@@ -162,7 +165,7 @@ public class DataInitializer implements CommandLineRunner {
                 64
         );
 
-        Product fanSenko = ensureProduct(
+        ensureProduct(
                 "Quạt đứng Senko 3 cánh cho phòng KTX",
                 "Quạt chạy êm, 3 cấp độ gió ổn định, mới vệ sinh sạch sẽ, phù hợp phòng trọ hoặc KTX.",
                 BigDecimal.valueOf(190000),
@@ -176,10 +179,6 @@ public class DataInitializer implements CommandLineRunner {
                 List.of("/uploads/demo-fan-senko.jpg"),
                 39
         );
-        if ("Cổng sau KTX Khu B".equals(fanSenko.getCampusLocation())) {
-            fanSenko.setCampusLocation("Cổng sau KTX Khu B - Làng Đại Học");
-            productRepository.save(fanSenko);
-        }
 
         ensureProduct(
                 "Nồi cơm điện mini Sunhouse 1.2L",
@@ -211,7 +210,7 @@ public class DataInitializer implements CommandLineRunner {
                 44
         );
 
-        ensureProduct(
+        Product casio = ensureProduct(
                 "Máy tính Casio fx-580VN X chính hãng",
                 "Tem chống giả nguyên vẹn, phím bấm nảy, pin còn mới dùng tốt cho các môn thi toán - lý.",
                 BigDecimal.valueOf(390000),
@@ -226,7 +225,7 @@ public class DataInitializer implements CommandLineRunner {
                 53
         );
 
-        ensureProduct(
+        Product keychron = ensureProduct(
                 "Bàn phím cơ Keychron K2 V2 (Brown Switch)",
                 "Kết nối Bluetooth 3 thiết bị và dây USB-C, full keycap gốc màu xám cam, gõ êm ít ồn.",
                 BigDecimal.valueOf(950000),
@@ -241,7 +240,7 @@ public class DataInitializer implements CommandLineRunner {
                 87
         );
 
-        Product dellMonitor = ensureProduct(
+        ensureProduct(
                 "Màn hình Dell 24 inch Full HD IPS",
                 "Màn hình sáng đẹp không điểm chết, chân đế nâng hạ xoay dọc tiện lập trình và đọc tài liệu.",
                 BigDecimal.valueOf(1850000),
@@ -255,10 +254,6 @@ public class DataInitializer implements CommandLineRunner {
                 List.of("/uploads/demo-monitor.jpg"),
                 71
         );
-        if ("Khuôn viên ĐH KHTN - Linh Trung".equals(dellMonitor.getCampusLocation())) {
-            dellMonitor.setCampusLocation("Khuôn viên ĐH KHTN - Làng Đại Học");
-            productRepository.save(dellMonitor);
-        }
 
         ensureProduct(
                 "Xe đạp thể thao Giant Escape 3 (Size M)",
@@ -346,7 +341,7 @@ public class DataInitializer implements CommandLineRunner {
                 "KTX Khu B",
                 studentQuan,
                 catBooks,
-                List.of("/uploads/demo-book-math.jpg"),
+                List.of("/uploads/demo-book-microecon.jpg"),
                 29
         );
 
@@ -361,207 +356,83 @@ public class DataInitializer implements CommandLineRunner {
                 "KTX Khu A",
                 studentAn,
                 catDorm,
-                List.of("/uploads/demo-lamp-xiaomi.jpg"),
+                List.of("/uploads/demo-lamp-clip.jpg"),
                 21
         );
 
-        // 4. Seed Giao dịch, Đánh giá, Báo cáo, Chat & Thông báo nếu chưa có
-        if (transactionRepository.count() == 0) {
-            LocalDateTime now = LocalDateTime.now();
+        // 4. Seed & sync Giao dịch (đầy đủ 5 trạng thái: PENDING, RESERVED, COMPLETED, REJECTED, CANCELLED)
+        Transaction pendingIncoming = ensureTransaction(
+                studentHa, studentAn, lampXiaomi, guitarRosen,
+                DealType.BARTER, DealStatus.PENDING, null,
+                "Sảnh B2 - KTX Khu A",
+                now.plusDays(2).withHour(16).withMinute(30).withSecond(0).withNano(0),
+                "Chào An, mình muốn đổi cây đàn hoặc thương lượng bù thêm lấy đèn bàn nhé!",
+                null, null, null, null, null
+        );
 
-            // Deal 1: PENDING (Incoming tới Nguyễn Văn An)
-            Transaction pendingIncoming = transactionRepository.save(Transaction.builder()
-                    .requester(studentHa)
-                    .owner(studentAn)
-                    .product(lampXiaomi)
-                    .offeredProduct(guitarRosen)
-                    .type(DealType.BARTER)
-                    .status(DealStatus.PENDING)
-                    .meetingPlace("Sảnh B2 - KTX Khu A")
-                    .meetingTime(now.plusDays(2).withHour(16).withMinute(30))
-                    .message("Chào An, mình muốn đổi cây đàn hoặc thương lượng bù thêm lấy đèn bàn nhé!")
-                    .build());
+        Transaction pendingOutgoing = ensureTransaction(
+                studentAn, studentQuan, keychron, null,
+                DealType.PURCHASE, DealStatus.PENDING, keychron.getPrice(),
+                "Thư viện trung tâm - ĐH KHTN",
+                now.plusDays(3).withHour(10).withMinute(0).withSecond(0).withNano(0),
+                "Bạn Quân cho mình xem và test switch bàn phím sáng thứ 5 được không?",
+                null, null, null, null, null
+        );
 
-            // Deal 2: PENDING (Outgoing từ Nguyễn Văn An)
-            Product keychron = productRepository.findAll().stream()
-                    .filter(p -> p.getTitle().startsWith("Bàn phím cơ Keychron"))
-                    .findFirst().orElse(bookDsa);
-            transactionRepository.save(Transaction.builder()
-                    .requester(studentAn)
-                    .owner(studentQuan)
-                    .product(keychron)
-                    .type(DealType.PURCHASE)
-                    .status(DealStatus.PENDING)
-                    .agreedPrice(keychron.getPrice())
-                    .meetingPlace("Thư viện trung tâm - ĐH KHTN")
-                    .meetingTime(now.plusDays(3).withHour(10).withMinute(0))
-                    .message("Bạn Quân cho mình xem và test switch bàn phím sáng thứ 5 được không?")
-                    .build());
+        Transaction reservedDeal = ensureTransaction(
+                studentAn, studentQuan, deskFold, null,
+                DealType.PURCHASE, DealStatus.RESERVED, deskFold.getPrice(),
+                "Sảnh tòa C1 - KTX Khu B",
+                now.plusDays(1).withHour(18).withMinute(0).withSecond(0).withNano(0),
+                "Chiều mai 18h mình qua lấy bàn học nhé.",
+                null, now.minusHours(5), null, null, null
+        );
 
-            // Deal 3: RESERVED (Đang giữ chỗ, An có thể xác nhận giao nhận)
-            Transaction reservedDeal = transactionRepository.save(Transaction.builder()
-                    .requester(studentAn)
-                    .owner(studentQuan)
-                    .product(deskFold)
-                    .type(DealType.PURCHASE)
-                    .status(DealStatus.RESERVED)
-                    .agreedPrice(deskFold.getPrice())
-                    .meetingPlace("Sảnh tòa C1 - KTX Khu B")
-                    .meetingTime(now.plusDays(1).withHour(18).withMinute(0))
-                    .message("Chiều mai 18h mình qua lấy bàn học nhé.")
-                    .acceptedAt(now.minusHours(5))
-                    .build());
+        Transaction completedBarter = ensureTransaction(
+                studentQuan, studentAn, basketball, completedBook,
+                DealType.BARTER, DealStatus.COMPLETED, null,
+                "Sân bóng rổ KTX Khu A",
+                now.minusDays(4).withHour(17).withMinute(0).withSecond(0).withNano(0),
+                "Hẹn giao bóng và sách lúc 5h chiều nhé.",
+                null,
+                now.minusDays(5),
+                now.minusDays(4).withHour(17).withMinute(20).withSecond(0).withNano(0),
+                now.minusDays(4).withHour(17).withMinute(22).withSecond(0).withNano(0),
+                now.minusDays(4).withHour(17).withMinute(22).withSecond(0).withNano(0)
+        );
 
-            // Deal 4: COMPLETED (Đổi đồ đã hoàn tất + 2 chiều đánh giá)
-            Transaction completedBarter = transactionRepository.save(Transaction.builder()
-                    .requester(studentQuan)
-                    .owner(studentAn)
-                    .product(basketball)
-                    .offeredProduct(completedBook)
-                    .type(DealType.BARTER)
-                    .status(DealStatus.COMPLETED)
-                    .meetingPlace("Sân bóng rổ KTX Khu A")
-                    .meetingTime(now.minusDays(4).withHour(17).withMinute(0))
-                    .message("Hẹn giao bóng và sách lúc 5h chiều nhé.")
-                    .acceptedAt(now.minusDays(5))
-                    .requesterConfirmedAt(now.minusDays(4).withHour(17).withMinute(20))
-                    .ownerConfirmedAt(now.minusDays(4).withHour(17).withMinute(22))
-                    .completedAt(now.minusDays(4).withHour(17).withMinute(22))
-                    .build());
+        Transaction completedSale = ensureTransaction(
+                studentMinhAnh, studentAn, finishedLamp, null,
+                DealType.PURCHASE, DealStatus.COMPLETED, finishedLamp.getPrice(),
+                "Thư viện Tòa A - KTX Khu A",
+                now.minusDays(2).withHour(14).withMinute(0).withSecond(0).withNano(0),
+                "Mình lấy đèn kẹp bàn nhé bạn.",
+                null,
+                now.minusDays(3),
+                now.minusDays(2).withHour(14).withMinute(15).withSecond(0).withNano(0),
+                now.minusDays(2).withHour(14).withMinute(18).withSecond(0).withNano(0),
+                now.minusDays(2).withHour(14).withMinute(18).withSecond(0).withNano(0)
+        );
 
-            // Deal 5: COMPLETED (Mua bán đã hoàn tất + Minh Anh đánh giá An, An chưa đánh giá lại để tiện demo)
-            Transaction completedSale = transactionRepository.save(Transaction.builder()
-                    .requester(studentMinhAnh)
-                    .owner(studentAn)
-                    .product(finishedLamp)
-                    .type(DealType.PURCHASE)
-                    .status(DealStatus.COMPLETED)
-                    .agreedPrice(finishedLamp.getPrice())
-                    .meetingPlace("Thư viện Tòa A - KTX Khu A")
-                    .meetingTime(now.minusDays(2).withHour(14).withMinute(0))
-                    .message("Mình lấy đèn kẹp bàn nhé bạn.")
-                    .acceptedAt(now.minusDays(3))
-                    .requesterConfirmedAt(now.minusDays(2).withHour(14).withMinute(15))
-                    .ownerConfirmedAt(now.minusDays(2).withHour(14).withMinute(18))
-                    .completedAt(now.minusDays(2).withHour(14).withMinute(18))
-                    .build());
+        Transaction rejectedDeal = ensureTransaction(
+                studentBao, studentAn, bookDsa, null,
+                DealType.PURCHASE, DealStatus.REJECTED, bookDsa.getPrice(),
+                "Cổng KTX Khu A",
+                now.minusDays(6).withHour(9).withMinute(0).withSecond(0).withNano(0),
+                "Mình đặt mua sách này.",
+                "Người mua không đến đúng hẹn và đổi lịch nhiều lần.",
+                null, null, null, null
+        );
 
-            // Deal 6: REJECTED (Lịch sử để demo báo cáo & bộ lọc từ chối)
-            Transaction rejectedDeal = transactionRepository.save(Transaction.builder()
-                    .requester(studentBao)
-                    .owner(studentAn)
-                    .product(bookDsa)
-                    .type(DealType.PURCHASE)
-                    .status(DealStatus.REJECTED)
-                    .agreedPrice(bookDsa.getPrice())
-                    .meetingPlace("Cổng KTX Khu A")
-                    .meetingTime(now.minusDays(6).withHour(9).withMinute(0))
-                    .message("Mình đặt mua sách này.")
-                    .closingReason("Người mua không đến đúng hẹn và đổi lịch nhiều lần.")
-                    .build());
-
-            // Reviews cho các giao dịch COMPLETED
-            if (reviewRepository.count() == 0) {
-                reviewRepository.saveAll(List.of(
-                        Review.builder()
-                                .transaction(completedBarter)
-                                .reviewer(studentQuan)
-                                .recipient(studentAn)
-                                .rating(5)
-                                .comment("Bạn An rất đúng hẹn ở sảnh KTX Khu A, bóng còn mới và giữ hơi tốt!")
-                                .build(),
-                        Review.builder()
-                                .transaction(completedBarter)
-                                .reviewer(studentAn)
-                                .recipient(studentQuan)
-                                .rating(5)
-                                .comment("Sách sạch sẽ gần như mới, giao dịch nhanh gọn và thân thiện.")
-                                .build(),
-                        Review.builder()
-                                .transaction(completedSale)
-                                .reviewer(studentMinhAnh)
-                                .recipient(studentAn)
-                                .rating(4)
-                                .comment("Đèn hoạt động tốt đúng mô tả, hẹn gặp ở thư viện rất thuận tiện.")
-                                .build()
-                ));
-                reviewRepository.flush();
-                updateTrustScore(studentAn);
-                updateTrustScore(studentQuan);
-            }
-
-            // Reports (cả OPEN và đã xử lý cho /reports & /admin/reports)
-            if (reportRepository.count() == 0) {
-                reportRepository.saveAll(List.of(
-                        Report.builder()
-                                .reporter(studentAn)
-                                .reportedUser(studentBao)
-                                .transaction(rejectedDeal)
-                                .reason(ReportReason.NO_SHOW)
-                                .description("Đối tác không đến điểm hẹn tại cổng KTX Khu A dù đã nhắn tin xác nhận trước 30 phút.")
-                                .status(ReportStatus.OPEN)
-                                .build(),
-                        Report.builder()
-                                .reporter(studentHa)
-                                .reportedUser(studentNam)
-                                .reason(ReportReason.OTHER)
-                                .description("Thông tin tình trạng sản phẩm chưa nêu rõ vết xước mặt sau khi trao đổi trực tiếp.")
-                                .status(ReportStatus.OPEN)
-                                .build(),
-                        Report.builder()
-                                .reporter(studentQuan)
-                                .reportedUser(studentBao)
-                                .reason(ReportReason.SCAM)
-                                .description("Báo giá sai lệch so với bài đăng khi gặp mặt và hủy hẹn đột ngột.")
-                                .evidenceUrl("https://example.com/bang-chung-giao-dich")
-                                .status(ReportStatus.CONFIRMED)
-                                .resolvedBy(admin)
-                                .resolutionNote("Đã xác minh phản ánh từ nhiều sinh viên và tạm khóa tài khoản vi phạm.")
-                                .resolvedAt(now.minusDays(1))
-                                .build(),
-                        Report.builder()
-                                .reporter(studentNam)
-                                .reportedUser(studentHa)
-                                .reason(ReportReason.NO_SHOW)
-                                .description("Người bán đến muộn hơn 15 phút so với giờ hẹn ban đầu.")
-                                .status(ReportStatus.DISMISSED)
-                                .resolvedBy(admin)
-                                .resolutionNote("Hai bên đã nhắn tin thống nhất dời giờ trước khi gặp, chưa đủ căn cứ vi phạm.")
-                                .resolvedAt(now.minusDays(2))
-                                .build()
-                ));
-            }
-
-            // Notifications cho sinh viên mẫu
-            if (notificationRepository.count() == 0) {
-                notificationRepository.saveAll(List.of(
-                        Notification.builder()
-                                .recipient(studentAn)
-                                .sender(studentHa)
-                                .type(NotificationService.TYPE_DEAL_PROPOSED)
-                                .content("Lê Thị Thu Hà đã gửi đề nghị trao đổi cho \"Đèn bàn học chống cận Xiaomi Mi Lamp 1S\".")
-                                .referenceId(pendingIncoming.getId())
-                                .read(false)
-                                .build(),
-                        Notification.builder()
-                                .recipient(studentAn)
-                                .sender(studentQuan)
-                                .type(NotificationService.TYPE_DEAL_ACCEPTED)
-                                .content("Trần Minh Quân đã chấp nhận đề nghị giao dịch cho \"Bàn học gấp gọn gỗ thông (60x40cm)\".")
-                                .referenceId(reservedDeal.getId())
-                                .read(false)
-                                .build(),
-                        Notification.builder()
-                                .recipient(studentAn)
-                                .sender(studentQuan)
-                                .type(NotificationService.TYPE_DEAL_COMPLETED)
-                                .content("Giao dịch cho \"Bóng rổ Spalding TF-250 size 7\" đã hoàn tất.")
-                                .referenceId(completedBarter.getId())
-                                .read(true)
-                                .build()
-                ));
-            }
-        }
+        ensureTransaction(
+                studentMinhAnh, studentNam, casio, null,
+                DealType.PURCHASE, DealStatus.CANCELLED, casio.getPrice(),
+                "Sảnh KTX Khu A",
+                now.minusDays(1).withHour(15).withMinute(30).withSecond(0).withNano(0),
+                "Mình đặt mua máy tính Casio để ôn thi cuối kỳ nhé.",
+                "Mình đã mượn được máy tính của bạn cùng phòng nên xin phép hủy hẹn ạ.",
+                null, null, null, null
+        );
 
         // Đảm bảo mốc created_at luôn đứng trước accepted_at / completed_at trên dữ liệu mẫu
         transactionRepository.flush();
@@ -570,14 +441,63 @@ public class DataInitializer implements CommandLineRunner {
                 SET created_at = LEAST(
                     COALESCE(accepted_at - INTERVAL '2 hours', created_at),
                     COALESCE(completed_at - INTERVAL '1 day', created_at),
-                    CASE WHEN status IN ('COMPLETED', 'REJECTED') THEN meeting_time - INTERVAL '1 day' ELSE created_at END
+                    CASE WHEN status IN ('COMPLETED', 'REJECTED', 'CANCELLED') THEN meeting_time - INTERVAL '1 day' ELSE created_at END
                 )
                 WHERE (accepted_at IS NOT NULL AND created_at > accepted_at)
                    OR (completed_at IS NOT NULL AND created_at > completed_at)
-                   OR (status IN ('COMPLETED', 'REJECTED') AND created_at > meeting_time)
+                   OR (status IN ('COMPLETED', 'REJECTED', 'CANCELLED') AND created_at > meeting_time)
                 """).executeUpdate();
 
-        // 5. Seed hội thoại & tin nhắn (bao gồm làm đầy hội thoại #1 nếu đang trống 0 tin nhắn)
+        // 5. Seed Reviews idempotent & tính lại trustScore chính xác
+        ensureReview(completedBarter, studentQuan, studentAn, 5,
+                "Bạn An rất đúng hẹn ở sảnh KTX Khu A, bóng còn mới và giữ hơi tốt!");
+        ensureReview(completedBarter, studentAn, studentQuan, 5,
+                "Sách sạch sẽ gần như mới, giao dịch nhanh gọn và thân thiện.");
+        ensureReview(completedSale, studentMinhAnh, studentAn, 4,
+                "Đèn hoạt động tốt đúng mô tả, hẹn gặp ở thư viện rất thuận tiện.");
+
+        reviewRepository.flush();
+        for (User u : List.of(studentAn, studentQuan, studentHa, studentNam, studentMinhAnh, studentBao)) {
+            updateTrustScore(u);
+        }
+
+        // 6. Seed & đồng bộ Reports (khớp theo (reporter, reportedUser, reason); gỡ example.com; gắn ảnh /uploads/evidence-*.jpg)
+        ensureReport(
+                studentAn, studentBao, rejectedDeal,
+                ReportReason.NO_SHOW,
+                "Đối tác không đến điểm hẹn tại cổng KTX Khu A dù đã nhắn tin xác nhận trước 30 phút.",
+                List.of("/uploads/evidence-no-show-chat.jpg", "/uploads/evidence-late-notice.jpg"),
+                ReportStatus.OPEN, null, null, null
+        );
+        ensureReport(
+                studentHa, studentNam, null,
+                ReportReason.OTHER,
+                "Thông tin tình trạng sản phẩm chưa nêu rõ vết xước mặt sau khi trao đổi trực tiếp.",
+                List.of("/uploads/evidence-scratch-detail.jpg"),
+                ReportStatus.OPEN, null, null, null
+        );
+        Report confirmedScamReport = ensureReport(
+                studentQuan, studentBao, null,
+                ReportReason.SCAM,
+                "Báo giá sai lệch so với bài đăng khi gặp mặt và hủy hẹn đột ngột.",
+                List.of("/uploads/evidence-scam-price.jpg", "/uploads/evidence-scam-meeting.jpg"),
+                ReportStatus.CONFIRMED,
+                admin,
+                "Đã xác minh phản ánh từ nhiều sinh viên và tạm khóa tài khoản vi phạm.",
+                now.minusDays(1)
+        );
+        ensureReport(
+                studentNam, studentHa, null,
+                ReportReason.NO_SHOW,
+                "Người bán đến muộn hơn 15 phút so với giờ hẹn ban đầu.",
+                List.of("/uploads/evidence-late-notice.jpg"),
+                ReportStatus.DISMISSED,
+                admin,
+                "Hai bên đã nhắn tin thống nhất dời giờ trước khi gặp, chưa đủ căn cứ vi phạm.",
+                now.minusDays(2)
+        );
+
+        // 7. Seed hội thoại & tin nhắn (idempotent)
         Conversation adminConv = ensureConversation(admin, studentAn, bookDsa);
         if (chatMessageRepository.findFirstByConversationIdOrderByIdDesc(adminConv.getId()).isEmpty()) {
             chatMessageRepository.saveAll(List.of(
@@ -618,17 +538,6 @@ public class DataInitializer implements CommandLineRunner {
                             .read(false)
                             .build()
             ));
-            if (notificationRepository.findTop50ByRecipientIdOrderByCreatedAtDesc(studentAn.getId()).stream()
-                    .noneMatch(n -> NotificationService.TYPE_NEW_MESSAGE.equals(n.getType()) && haConv.getId().equals(n.getReferenceId()))) {
-                notificationRepository.save(Notification.builder()
-                        .recipient(studentAn)
-                        .sender(studentHa)
-                        .type(NotificationService.TYPE_NEW_MESSAGE)
-                        .content("Lê Thị Thu Hà đã gửi cho bạn tin nhắn mới.")
-                        .referenceId(haConv.getId())
-                        .read(false)
-                        .build());
-            }
         }
 
         Conversation quanConv = ensureConversation(studentAn, studentQuan, deskFold);
@@ -648,17 +557,96 @@ public class DataInitializer implements CommandLineRunner {
                             .build()
             ));
         }
+
+        Conversation keychronConv = ensureConversation(studentMinhAnh, studentQuan, keychron);
+        if (chatMessageRepository.findFirstByConversationIdOrderByIdDesc(keychronConv.getId()).isEmpty()) {
+            chatMessageRepository.saveAll(List.of(
+                    ChatMessage.builder()
+                            .conversation(keychronConv)
+                            .sender(studentMinhAnh)
+                            .content("Chào Quân, bàn phím Keychron K2 V2 còn đủ hộp và keycap thay thế cho Windows không bạn?")
+                            .read(true)
+                            .build(),
+                    ChatMessage.builder()
+                            .conversation(keychronConv)
+                            .sender(studentQuan)
+                            .content("Còn đủ hộp, dây USB-C bọc dù và bộ keycap Windows nha Minh Anh.")
+                            .read(false)
+                            .build()
+            ));
+        }
+
+        // 8. Seed Notifications idempotent theo (recipient, type, referenceId)
+        ensureNotification(
+                studentAn, studentHa, NotificationService.TYPE_DEAL_PROPOSED,
+                "Lê Thị Thu Hà đã gửi đề nghị trao đổi cho \"Đèn bàn học chống cận Xiaomi Mi Lamp 1S\".",
+                pendingIncoming.getId(), false
+        );
+        ensureNotification(
+                studentAn, studentQuan, NotificationService.TYPE_DEAL_ACCEPTED,
+                "Trần Minh Quân đã chấp nhận đề nghị giao dịch cho \"Bàn học gấp gọn gỗ thông (60x40cm)\".",
+                reservedDeal.getId(), false
+        );
+        ensureNotification(
+                studentAn, studentQuan, NotificationService.TYPE_DEAL_COMPLETED,
+                "Giao dịch cho \"Bóng rổ Spalding TF-250 size 7\" đã hoàn tất.",
+                completedBarter.getId(), true
+        );
+        ensureNotification(
+                studentAn, studentHa, NotificationService.TYPE_NEW_MESSAGE,
+                "Lê Thị Thu Hà đã gửi cho bạn tin nhắn mới.",
+                haConv.getId(), false
+        );
+        ensureNotification(
+                studentQuan, studentAn, NotificationService.TYPE_DEAL_PROPOSED,
+                "Nguyễn Văn An đã gửi đề nghị mua \"Bàn phím cơ Keychron K2 V2 (Brown Switch)\".",
+                pendingOutgoing.getId(), false
+        );
+        ensureNotification(
+                studentQuan, admin, NotificationService.TYPE_REPORT_RESOLVED,
+                "Báo cáo vi phạm của bạn đã được quản trị viên xác minh và xử lý.",
+                confirmedScamReport.getId(), true
+        );
+        ensureNotification(
+                studentMinhAnh, studentQuan, NotificationService.TYPE_NEW_MESSAGE,
+                "Trần Minh Quân đã gửi cho bạn tin nhắn mới.",
+                keychronConv.getId(), false
+        );
     }
 
     private Category ensureCategory(String name, String slug, String description, String icon) {
-        return categoryRepository.findBySlug(slug).orElseGet(() ->
-                categoryRepository.save(Category.builder()
-                        .name(name)
-                        .slug(slug)
-                        .description(description)
-                        .icon(icon)
-                        .build())
+        Category existing = categoryRepository.findBySlug(slug).orElseGet(() ->
+                categoryRepository.findAll().stream()
+                        .filter(c -> c.getName().equalsIgnoreCase(name))
+                        .findFirst()
+                        .orElse(null)
         );
+        if (existing != null) {
+            boolean changed = false;
+            if (!Objects.equals(existing.getName(), name)) {
+                existing.setName(name);
+                changed = true;
+            }
+            if (!Objects.equals(existing.getSlug(), slug)) {
+                existing.setSlug(slug);
+                changed = true;
+            }
+            if (!Objects.equals(existing.getDescription(), description)) {
+                existing.setDescription(description);
+                changed = true;
+            }
+            if (!Objects.equals(existing.getIcon(), icon)) {
+                existing.setIcon(icon);
+                changed = true;
+            }
+            return changed ? categoryRepository.save(existing) : existing;
+        }
+        return categoryRepository.save(Category.builder()
+                .name(name)
+                .slug(slug)
+                .description(description)
+                .icon(icon)
+                .build());
     }
 
     private User ensureUser(
@@ -666,20 +654,58 @@ public class DataInitializer implements CommandLineRunner {
             String universityName, String campus, Role role, UserStatus status,
             boolean isVerified, String rawPassword
     ) {
-        return userRepository.findByStudentCode(studentCode).orElseGet(() ->
-                userRepository.save(User.builder()
-                        .studentCode(studentCode)
-                        .fullName(fullName)
-                        .email(email)
-                        .phone(phone)
-                        .universityName(universityName)
-                        .campus(campus)
-                        .password(passwordEncoder.encode(rawPassword))
-                        .role(role)
-                        .status(status)
-                        .isVerified(isVerified)
-                        .build())
-        );
+        User existing = userRepository.findByStudentCode(studentCode).orElse(null);
+        if (existing == null && email != null) {
+            existing = userRepository.findByEmail(email).orElse(null);
+        }
+        if (existing != null) {
+            boolean changed = false;
+            if (!Objects.equals(existing.getFullName(), fullName)) {
+                existing.setFullName(fullName);
+                changed = true;
+            }
+            if (email != null && !Objects.equals(existing.getEmail(), email)) {
+                existing.setEmail(email);
+                changed = true;
+            }
+            if (phone != null && (existing.getPhone() == null || existing.getPhone().isBlank())) {
+                existing.setPhone(phone);
+                changed = true;
+            }
+            if (universityName != null && (existing.getUniversityName() == null || existing.getUniversityName().isBlank())) {
+                existing.setUniversityName(universityName);
+                changed = true;
+            }
+            if (campus != null && (existing.getCampus() == null || existing.getCampus().isBlank())) {
+                existing.setCampus(campus);
+                changed = true;
+            }
+            if (existing.getRole() != role) {
+                existing.setRole(role);
+                changed = true;
+            }
+            if (role == Role.ROLE_ADMIN && existing.getStatus() != UserStatus.ACTIVE) {
+                existing.setStatus(UserStatus.ACTIVE);
+                changed = true;
+            }
+            if (existing.getIsVerified() == null) {
+                existing.setIsVerified(isVerified);
+                changed = true;
+            }
+            return changed ? userRepository.save(existing) : existing;
+        }
+        return userRepository.save(User.builder()
+                .studentCode(studentCode)
+                .fullName(fullName)
+                .email(email)
+                .phone(phone)
+                .universityName(universityName)
+                .campus(campus)
+                .password(passwordEncoder.encode(rawPassword))
+                .role(role)
+                .status(status)
+                .isVerified(isVerified)
+                .build());
     }
 
     private Product ensureProduct(
@@ -688,16 +714,46 @@ public class DataInitializer implements CommandLineRunner {
             String campusLocation, User seller, Category category,
             List<String> imageUrls, int viewCount
     ) {
-        List<Product> sellerProducts = productRepository.findBySellerIdOrderByCreatedAtDesc(seller.getId());
-        for (Product existing : sellerProducts) {
-            if (existing.getTitle().equalsIgnoreCase(title)) {
-                if (existing.getImageUrls().isEmpty() && imageUrls != null && !imageUrls.isEmpty()) {
-                    existing.setImageUrls(new ArrayList<>(imageUrls));
-                    return productRepository.save(existing);
-                }
-                return existing;
+        List<String> expectedImages = imageUrls != null ? imageUrls : List.of();
+        Product existing = productRepository.findBySellerIdOrderByCreatedAtDesc(seller.getId()).stream()
+                .filter(p -> p.getTitle().equalsIgnoreCase(title))
+                .findFirst()
+                .orElse(null);
+
+        if (existing != null) {
+            boolean changed = false;
+            if (!Objects.equals(existing.getDescription(), description)) {
+                existing.setDescription(description);
+                changed = true;
             }
+            if (!Objects.equals(existing.getCampusLocation(), campusLocation)) {
+                existing.setCampusLocation(campusLocation);
+                changed = true;
+            }
+            if (!Objects.equals(existing.getItemCondition(), itemCondition)) {
+                existing.setItemCondition(itemCondition);
+                changed = true;
+            }
+            if (!Objects.equals(existing.getExchangeTarget(), exchangeTarget)) {
+                existing.setExchangeTarget(exchangeTarget);
+                changed = true;
+            }
+            if (existing.getCategory() == null || !Objects.equals(existing.getCategory().getId(), category.getId())) {
+                existing.setCategory(category);
+                changed = true;
+            }
+            if (existing.getImageUrls() == null || !existing.getImageUrls().equals(expectedImages)) {
+                if (existing.getImageUrls() == null) {
+                    existing.setImageUrls(new ArrayList<>(expectedImages));
+                } else {
+                    existing.getImageUrls().clear();
+                    existing.getImageUrls().addAll(expectedImages);
+                }
+                changed = true;
+            }
+            return changed ? productRepository.save(existing) : existing;
         }
+
         return productRepository.save(Product.builder()
                 .title(title)
                 .description(description)
@@ -709,8 +765,128 @@ public class DataInitializer implements CommandLineRunner {
                 .campusLocation(campusLocation)
                 .seller(seller)
                 .category(category)
-                .imageUrls(imageUrls != null ? new ArrayList<>(imageUrls) : new ArrayList<>())
+                .imageUrls(new ArrayList<>(expectedImages))
                 .viewCount(viewCount)
+                .build());
+    }
+
+    private Transaction ensureTransaction(
+            User requester, User owner, Product product, Product offeredProduct,
+            DealType type, DealStatus status, BigDecimal agreedPrice,
+            String meetingPlace, LocalDateTime meetingTime, String message,
+            String closingReason, LocalDateTime acceptedAt,
+            LocalDateTime requesterConfirmedAt, LocalDateTime ownerConfirmedAt, LocalDateTime completedAt
+    ) {
+        List<Transaction> matches = entityManager.createQuery(
+                "SELECT t FROM Transaction t WHERE t.product.id = :productId AND t.requester.id = :requesterId ORDER BY t.id ASC",
+                Transaction.class)
+                .setParameter("productId", product.getId())
+                .setParameter("requesterId", requester.getId())
+                .getResultList();
+
+        if (!matches.isEmpty()) {
+            Transaction existing = matches.get(0);
+            boolean changed = false;
+            if ((existing.getStatus() == DealStatus.PENDING || existing.getStatus() == DealStatus.RESERVED)
+                    && (existing.getMeetingTime() == null || existing.getMeetingTime().isBefore(LocalDateTime.now().plusHours(2)))) {
+                existing.setMeetingTime(meetingTime);
+                changed = true;
+            }
+            if (existing.getMeetingPlace() == null || existing.getMeetingPlace().isBlank()) {
+                existing.setMeetingPlace(meetingPlace);
+                changed = true;
+            }
+            if (existing.getStatus() == DealStatus.COMPLETED && existing.getCompletedAt() == null && completedAt != null) {
+                existing.setCompletedAt(completedAt);
+                changed = true;
+            }
+            return changed ? transactionRepository.save(existing) : existing;
+        }
+
+        return transactionRepository.save(Transaction.builder()
+                .requester(requester)
+                .owner(owner)
+                .product(product)
+                .offeredProduct(offeredProduct)
+                .type(type)
+                .status(status)
+                .agreedPrice(agreedPrice)
+                .meetingPlace(meetingPlace)
+                .meetingTime(meetingTime)
+                .message(message)
+                .closingReason(closingReason)
+                .acceptedAt(acceptedAt)
+                .requesterConfirmedAt(requesterConfirmedAt)
+                .ownerConfirmedAt(ownerConfirmedAt)
+                .completedAt(completedAt)
+                .build());
+    }
+
+    private void ensureReview(Transaction transaction, User reviewer, User recipient, int rating, String comment) {
+        if (!reviewRepository.existsByTransactionIdAndReviewerId(transaction.getId(), reviewer.getId())) {
+            reviewRepository.save(Review.builder()
+                    .transaction(transaction)
+                    .reviewer(reviewer)
+                    .recipient(recipient)
+                    .rating(rating)
+                    .comment(comment)
+                    .build());
+        }
+    }
+
+    private Report ensureReport(
+            User reporter, User reportedUser, Transaction transaction,
+            ReportReason reason, String description, List<String> evidenceUrls,
+            ReportStatus status, User resolvedBy, String resolutionNote, LocalDateTime resolvedAt
+    ) {
+        List<String> expectedEvidence = evidenceUrls != null ? evidenceUrls : List.of();
+        List<Report> matches = entityManager.createQuery(
+                "SELECT r FROM Report r WHERE r.reporter.id = :reporterId AND r.reportedUser.id = :reportedUserId AND r.reason = :reason ORDER BY r.id ASC",
+                Report.class)
+                .setParameter("reporterId", reporter.getId())
+                .setParameter("reportedUserId", reportedUser.getId())
+                .setParameter("reason", reason)
+                .getResultList();
+
+        if (!matches.isEmpty()) {
+            Report existing = matches.get(0);
+            boolean changed = false;
+            if (existing.getEvidenceUrl() != null) {
+                existing.setEvidenceUrl(null);
+                changed = true;
+            }
+            if (!Objects.equals(existing.getDescription(), description)) {
+                existing.setDescription(description);
+                changed = true;
+            }
+            if (transaction != null && existing.getTransaction() == null) {
+                existing.setTransaction(transaction);
+                changed = true;
+            }
+            if (existing.getEvidenceUrls() == null || !existing.getEvidenceUrls().equals(expectedEvidence)) {
+                if (existing.getEvidenceUrls() == null) {
+                    existing.setEvidenceUrls(new ArrayList<>(expectedEvidence));
+                } else {
+                    existing.getEvidenceUrls().clear();
+                    existing.getEvidenceUrls().addAll(expectedEvidence);
+                }
+                changed = true;
+            }
+            return changed ? reportRepository.save(existing) : existing;
+        }
+
+        return reportRepository.save(Report.builder()
+                .reporter(reporter)
+                .reportedUser(reportedUser)
+                .transaction(transaction)
+                .reason(reason)
+                .description(description)
+                .evidenceUrl(null)
+                .evidenceUrls(new ArrayList<>(expectedEvidence))
+                .status(status)
+                .resolvedBy(resolvedBy)
+                .resolutionNote(resolutionNote)
+                .resolvedAt(resolvedAt)
                 .build());
     }
 
@@ -727,10 +903,34 @@ public class DataInitializer implements CommandLineRunner {
                 .build());
     }
 
+    private void ensureNotification(
+            User recipient, User sender, String type, String content, Long referenceId, boolean read
+    ) {
+        Long count = entityManager.createQuery(
+                "SELECT COUNT(n) FROM Notification n WHERE n.recipient.id = :recipientId AND n.type = :type " +
+                "AND ((:refId IS NULL AND n.referenceId IS NULL) OR n.referenceId = :refId)",
+                Long.class)
+                .setParameter("recipientId", recipient.getId())
+                .setParameter("type", type)
+                .setParameter("refId", referenceId)
+                .getSingleResult();
+        if (count == 0) {
+            notificationRepository.save(Notification.builder()
+                    .recipient(recipient)
+                    .sender(sender)
+                    .type(type)
+                    .content(content)
+                    .referenceId(referenceId)
+                    .read(read)
+                    .build());
+        }
+    }
+
     private void updateTrustScore(User user) {
         Double avg = reviewRepository.averageRating(user.getId());
-        if (avg != null) {
-            user.setTrustScore(Math.round(avg * 100.0) / 100.0);
+        Double normalized = avg == null ? null : Math.round(avg * 100.0) / 100.0;
+        if (!Objects.equals(user.getTrustScore(), normalized)) {
+            user.setTrustScore(normalized);
             userRepository.save(user);
         }
     }

@@ -43,11 +43,15 @@ export default function NotificationBell() {
   const [count, setCount] = useState(0);
   const [open, setOpen] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
+  const knownIdsRef = useRef<Set<number>>(new Set());
 
   const refresh = useCallback(() => {
     return fetchNotifications().then((data) => {
       if (!data) return;
-      if (data.items) setItems(data.items);
+      if (data.items) {
+        knownIdsRef.current = new Set(data.items.map((item) => item.id));
+        setItems(data.items);
+      }
       if (data.count !== null) setCount(data.count);
     });
   }, []);
@@ -55,11 +59,17 @@ export default function NotificationBell() {
   const userId = user?.id;
 
   useEffect(() => {
-    if (!userId || !token) return;
+    if (!userId || !token) {
+      knownIdsRef.current.clear();
+      return;
+    }
     let active = true;
     fetchNotifications().then((data) => {
       if (!active || !data) return;
-      if (data.items) setItems(data.items);
+      if (data.items) {
+        knownIdsRef.current = new Set(data.items.map((item) => item.id));
+        setItems(data.items);
+      }
       if (data.count !== null) setCount(data.count);
     });
     const { client, release } = acquireRealtimeClient(token);
@@ -67,14 +77,19 @@ export default function NotificationBell() {
     const offNotification = client.subscribe(
       RealtimeDestinations.notifications,
       (frame) => {
+        if (!active) return;
         const incoming = JSON.parse(frame.body) as AppNotification;
+        const isNew = !knownIdsRef.current.has(incoming.id);
+        knownIdsRef.current.add(incoming.id);
         setItems((old) =>
           [incoming, ...old.filter((item) => item.id !== incoming.id)].slice(
             0,
             50,
           ),
         );
-        if (!incoming.read) setCount((old) => old + 1);
+        if (isNew && !incoming.read) {
+          setCount((old) => old + 1);
+        }
       },
     );
 
@@ -83,6 +98,7 @@ export default function NotificationBell() {
     const offCount = client.subscribe(
       RealtimeDestinations.notificationCount,
       (frame) => {
+        if (!active) return;
         const { count: serverCount } = JSON.parse(frame.body) as {
           count: number;
         };
@@ -90,7 +106,12 @@ export default function NotificationBell() {
         void notificationApi
           .list()
           .then((res) => {
-            if (res.success) setItems(res.data || []);
+            if (!active) return;
+            if (res.success) {
+              const list = res.data || [];
+              knownIdsRef.current = new Set(list.map((item) => item.id));
+              setItems(list);
+            }
           })
           .catch(() => {});
       },

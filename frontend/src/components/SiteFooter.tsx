@@ -1,12 +1,18 @@
 "use client";
 
 import Link from "next/link";
+import { usePathname } from "next/navigation";
 import { ShieldCheck, MapPin, RefreshCw } from "lucide-react";
 import { BrandLogo } from "@/components/BrandLogo";
 import { useAuth } from "@/context/AuthContext";
 
 export function SiteFooter() {
+  const pathname = usePathname();
   const { user } = useAuth();
+
+  if (pathname === "/admin" || pathname?.startsWith("/admin/")) {
+    return null;
+  }
 
   return (
     <footer className="mt-auto border-t border-slate-200 bg-white">

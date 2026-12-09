@@ -30,6 +30,38 @@ function unescapeHeader(value: string) {
   return value.replace(/\\(.)/g, (_, c: string) => (c === "n" ? "\n" : c === "r" ? "\r" : c === "c" ? ":" : c));
 }
 
+function resolveRealtimeEndpoint(transport: "sockjs" | "native"): string {
+  const origin = window.location.origin;
+  const rawWsUrl = (process.env.NEXT_PUBLIC_WS_URL || "").trim().replace(/\/+$/, "");
+  if (rawWsUrl) {
+    const defaultPath = transport === "native" ? "/ws-native" : "/ws";
+    const normalizedWsUrl = /^(?:https?|wss?):\/\/[^/]+$/i.test(rawWsUrl)
+      ? `${rawWsUrl}${defaultPath}`
+      : rawWsUrl;
+    if (transport === "native") {
+      if (/^wss?:\/\//i.test(normalizedWsUrl)) return normalizedWsUrl;
+      if (/^https?:\/\//i.test(normalizedWsUrl)) return normalizedWsUrl.replace(/^http/i, "ws");
+      const path = normalizedWsUrl.startsWith("/") ? normalizedWsUrl : `/${normalizedWsUrl}`;
+      return `${origin.replace(/^http/i, "ws")}${path}`;
+    }
+    if (/^https?:\/\//i.test(normalizedWsUrl)) return normalizedWsUrl;
+    if (/^wss?:\/\//i.test(normalizedWsUrl)) return normalizedWsUrl.replace(/^ws/i, "http");
+    const path = normalizedWsUrl.startsWith("/") ? normalizedWsUrl : `/${normalizedWsUrl}`;
+    return `${origin}${path}`;
+  }
+
+  const apiBase = (process.env.NEXT_PUBLIC_API_URL || "/api/v1").trim().replace(/\/+$/, "");
+  const httpBase = apiBase.replace(/\/api\/v1$/i, "").replace(/\/+$/, "");
+  const isAbsolute = /^https?:\/\//i.test(httpBase);
+
+  if (transport === "native") {
+    return isAbsolute
+      ? `${httpBase.replace(/^http/i, "ws")}/ws-native`
+      : `${origin.replace(/^http/i, "ws")}/ws-native`;
+  }
+  return isAbsolute ? `${httpBase}/ws` : `${origin}/ws`;
+}
+
 export class RealtimeClient {
   private socket: WebSocket | null = null;
   private buffer = "";
@@ -126,21 +158,16 @@ export class RealtimeClient {
   }
 
   private connect() {
-    if (this.stopped) return;
-    const apiBase = process.env.NEXT_PUBLIC_API_URL || "/api/v1";
-    const httpBase = apiBase.replace(/\/api\/v1\/?$/, "").replace(/\/+$/, "");
-    const isAbsolute = /^https?:\/\//i.test(httpBase);
-    const sockJsUrl = isAbsolute ? `${httpBase}/ws` : `${httpBase}/ws`;
-    const wsOrigin =
-      typeof window !== "undefined" ? window.location.origin : "http://localhost:3000";
-    const nativeWsUrl = isAbsolute
-      ? `${httpBase.replace(/^http/i, "ws")}/ws-native`
-      : `${wsOrigin.replace(/^http/i, "ws")}${httpBase}/ws-native`;
+    if (this.stopped || typeof window === "undefined") return;
+    const transport =
+      process.env.NEXT_PUBLIC_WS_TRANSPORT === "native" ? "native" : "sockjs";
+    const endpoint = resolveRealtimeEndpoint(transport);
     // Mặc định: STOMP qua SockJS (endpoint /ws). SockJS tự chuyển sang xhr-streaming / long-polling
     // khi mạng hoặc proxy chặn WebSocket. Đặt NEXT_PUBLIC_WS_TRANSPORT=native để dùng WebSocket thuần.
-    const socket: WebSocket = process.env.NEXT_PUBLIC_WS_TRANSPORT === "native"
-      ? new WebSocket(nativeWsUrl)
-      : (new SockJS(sockJsUrl) as unknown as WebSocket);
+    const socket: WebSocket =
+      transport === "native"
+        ? new WebSocket(endpoint)
+        : (new SockJS(endpoint) as unknown as WebSocket);
     this.buffer = "";
     this.socket = socket;
 

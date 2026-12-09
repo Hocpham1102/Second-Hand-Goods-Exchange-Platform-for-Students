@@ -12,6 +12,7 @@ import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
 
+import java.util.Locale;
 import java.util.Map;
 
 @RestController
@@ -31,12 +32,16 @@ public class UploadController {
         if (userDetails == null) {
             return ResponseEntity.status(401).body(ApiResponse.error("Vui lòng đăng nhập để tải ảnh"));
         }
-        if (file.isEmpty()) {
+        if (file == null || file.isEmpty()) {
             return ResponseEntity.badRequest().body(ApiResponse.error("File ảnh không được để trống"));
         }
         String contentType = file.getContentType();
-        if (contentType == null || !contentType.toLowerCase().startsWith("image/")) {
-            return ResponseEntity.badRequest().body(ApiResponse.error("Chỉ cho phép tải lên file hình ảnh"));
+        String normalizedType = contentType == null ? "" : contentType.toLowerCase(Locale.ROOT).trim();
+        String mimeType = normalizedType.contains(";")
+                ? normalizedType.substring(0, normalizedType.indexOf(';')).trim()
+                : normalizedType;
+        if (!mimeType.startsWith("image/") || "image/svg+xml".equals(mimeType)) {
+            return ResponseEntity.badRequest().body(ApiResponse.error("Chỉ cho phép tải lên file hình ảnh hợp lệ (JPG, PNG, WEBP, GIF)"));
         }
 
         String fileUrl = storageService.storeFile(file);

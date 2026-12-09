@@ -36,6 +36,7 @@ export default function MessagesNavLink() {
 
     const { client, release } = acquireRealtimeClient(token);
     const offUnread = client.subscribe(RealtimeDestinations.chatUnread, (frame) => {
+      if (!active) return;
       const { count: serverCount } = JSON.parse(frame.body) as { count: number };
       setCount(serverCount);
     });
@@ -59,26 +60,35 @@ export default function MessagesNavLink() {
     };
   }, [userId, token]);
 
+  const effectiveCount = userId && token ? count : 0;
+
   // Hiện số tin chưa đọc trên tiêu đề tab trình duyệt, vd: "(3) CampusExchange".
+  // Xóa tiền tố (N) khi đăng xuất hoặc khi component unmount.
   useEffect(() => {
     const base = document.title.replace(/^\(\d+\+?\)\s*/, "");
-    document.title = count > 0 ? `(${count > 99 ? "99+" : count}) ${base}` : base;
-  }, [count, pathname]);
+    document.title =
+      effectiveCount > 0
+        ? `(${effectiveCount > 99 ? "99+" : effectiveCount}) ${base}`
+        : base;
+    return () => {
+      document.title = document.title.replace(/^\(\d+\+?\)\s*/, "");
+    };
+  }, [effectiveCount, pathname]);
 
   if (!user) return null;
 
   const active = pathname?.startsWith("/chat");
-  const label = count > 99 ? "99+" : String(count);
+  const label = effectiveCount > 99 ? "99+" : String(effectiveCount);
 
   return (
     <Link
       href="/chat"
-      aria-label={count > 0 ? `Tin nhắn, ${count} tin chưa đọc` : "Tin nhắn"}
+      aria-label={effectiveCount > 0 ? `Tin nhắn, ${effectiveCount} tin chưa đọc` : "Tin nhắn"}
       className={`relative flex h-8 w-8 sm:h-10 lg:w-auto items-center justify-center gap-1.5 rounded-full lg:rounded-xl lg:px-2.5 text-sm font-semibold transition-colors hover:bg-blue-50 hover:text-blue-600 ${active ? "text-blue-600 bg-blue-50/70" : "text-slate-600"}`}
     >
       <span className="relative">
         <MessageCircle className="h-5 w-5" />
-        {count > 0 && (
+        {effectiveCount > 0 && (
           <span className="absolute -right-2 -top-1.5 flex">
             {/* vòng sáng nhấp nháy để dễ nhận biết có tin mới */}
             <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-rose-500 opacity-60" />

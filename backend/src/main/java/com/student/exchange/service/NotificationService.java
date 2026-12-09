@@ -21,6 +21,7 @@ public class NotificationService {
     public static final String TYPE_DEAL_MEETING = "DEAL_MEETING";
     public static final String TYPE_DEAL_CONFIRMED = "DEAL_CONFIRMED";
     public static final String TYPE_DEAL_COMPLETED = "DEAL_COMPLETED";
+    public static final String TYPE_REPORT_RESOLVED = "REPORT_RESOLVED";
 
     private final NotificationRepository notifications;
     private final RealtimePublisher realtime;
@@ -73,12 +74,27 @@ public class NotificationService {
 
     @Transactional
     public void notifyDeal(User recipient, User sender, String type, String content, Long dealId) {
-        Notification saved = notifications.save(Notification.builder()
+        if (recipient == null) return;
+        Notification saved = notifications.saveAndFlush(Notification.builder()
                 .recipient(recipient)
                 .sender(sender)
                 .type(type)
                 .content(truncate(content, 300))
                 .referenceId(dealId)
+                .read(false)
+                .build());
+        realtime.toUser(recipient.getStudentCode(), RealtimePublisher.QUEUE_NOTIFICATIONS, toResponse(saved));
+    }
+
+    @Transactional
+    public void notifyReportResolved(User recipient, User admin, Long reportId, String content) {
+        if (recipient == null) return;
+        Notification saved = notifications.saveAndFlush(Notification.builder()
+                .recipient(recipient)
+                .sender(admin)
+                .type(TYPE_REPORT_RESOLVED)
+                .content(truncate(content, 300))
+                .referenceId(reportId)
                 .read(false)
                 .build());
         realtime.toUser(recipient.getStudentCode(), RealtimePublisher.QUEUE_NOTIFICATIONS, toResponse(saved));

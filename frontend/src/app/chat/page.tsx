@@ -231,6 +231,17 @@ function ChatPageInner() {
       setMessages((old) => old.map((m) => m.senderId !== receipt.readerId && m.id > 0 ? { ...m, read: true } : m));
     });
 
+    const offChatUnread = client.subscribe(RealtimeDestinations.chatUnread, (frame) => {
+      if (!active) return;
+      const { count } = JSON.parse(frame.body) as { count: number };
+      if (count === 0) {
+        setConversations((old) =>
+          old.map((c) => (c.unreadCount > 0 ? { ...c, unreadCount: 0 } : c)),
+        );
+      }
+      void loadConversations().catch(() => {});
+    });
+
     let wasConnected = client.isConnected;
     const offStatus = client.onStatusChange((connected) => {
       if (!active) return;
@@ -259,6 +270,7 @@ function ChatPageInner() {
       offMessages();
       offErrors();
       offReceipts();
+      offChatUnread();
       offStatus();
       release();
       clientRef.current = null;

@@ -1,6 +1,6 @@
-import type { Product } from "./types";
+import type { Product, Report } from "./types";
 
-export type { Product };
+export type { Product, Report };
 
 export const AUTH_TOKEN_KEY = "campus-token";
 export const AUTH_EVENT = "campus-auth";
@@ -138,6 +138,15 @@ export function errorMessage(error: unknown): string {
 
 const inflightGets = new Map<string, Promise<ApiResponse<unknown>>>();
 
+export function getApiBase(): string {
+  const raw = (process.env.NEXT_PUBLIC_API_URL || "").trim().replace(/\/+$/, "");
+  if (!raw) return "/api/v1";
+  if (/^https?:\/\//i.test(raw) && !/\/api\/v1$/i.test(raw)) {
+    return `${raw}/api/v1`;
+  }
+  return raw;
+}
+
 export async function request<T>(
   path: string,
   options: RequestInit = {},
@@ -162,9 +171,10 @@ export async function request<T>(
 
   const exec = (async (): Promise<ApiResponse<T>> => {
     let response: Response;
+    const normalizedPath = path.startsWith("/") ? path : `/${path}`;
     try {
       response = await fetch(
-        `${process.env.NEXT_PUBLIC_API_URL || "/api/v1"}${path}`,
+        `${getApiBase()}${normalizedPath}`,
         { ...options, headers, cache: "no-store" },
       );
     } catch {
@@ -218,13 +228,13 @@ export async function api<T>(
 
 export function imageUrl(path?: string | null): string {
   if (!path) return "";
-  if (/^https?:\/\//i.test(path)) return path;
-  const apiBase = process.env.NEXT_PUBLIC_API_URL || "/api/v1";
-  const originBase = apiBase.replace(/\/api\/v1\/?$/, "").replace(/\/+$/, "");
+  if (/^(https?:|blob:|data:)/i.test(path)) return path;
+  const normalizedPath = path.startsWith("/") ? path : `/${path}`;
+  const originBase = getApiBase().replace(/\/api\/v1$/i, "").replace(/\/+$/, "");
   if (/^https?:\/\//i.test(originBase)) {
-    return `${originBase}${path.startsWith("/") ? "" : "/"}${path}`;
+    return `${originBase}${normalizedPath}`;
   }
-  return path;
+  return normalizedPath;
 }
 
 export async function getCategories(): Promise<Category[]> {
@@ -485,4 +495,29 @@ export const notificationApi = {
   markRead: (id: number) =>
     request<AppNotification>(`/notifications/${id}/read`, { method: "PUT" }),
   markAllRead: () => request<void>("/notifications/read-all", { method: "PUT" }),
+};
+
+export interface CreateReportPayload {
+  reportedUserId: number;
+  transactionId?: number | null;
+  reason: string;
+  description: string;
+  evidenceUrl?: string | null;
+  evidenceUrls?: string[];
+}
+
+export const reportApi = {
+  create: (data: CreateReportPayload) =>
+    api<Report>("/reports", {
+      method: "POST",
+      body: json(data),
+    }),
+  resolve: (
+    id: number,
+    data: { status: "CONFIRMED" | "DISMISSED" | string; resolutionNote: string },
+  ) =>
+    api<Report>(`/reports/${id}/resolve`, {
+      method: "POST",
+      body: json(data),
+    }),
 };

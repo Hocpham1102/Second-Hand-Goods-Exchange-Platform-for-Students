@@ -2,7 +2,6 @@
 
 import React, { useCallback, useEffect, useId, useRef, useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { useAuth } from "@/context/AuthContext";
 import {
   adminApi,
@@ -76,8 +75,7 @@ function renderCategoryIcon(iconName?: string | null) {
 }
 
 export default function AdminPage() {
-  const { user, isAdmin, token, isLoading } = useAuth();
-  const router = useRouter();
+  const { user, isAdmin, isLoading } = useAuth();
   const uid = useId();
 
   const [activeTab, setActiveTab] = useState<"users" | "categories">("users");
@@ -140,22 +138,10 @@ export default function AdminPage() {
   }, []);
 
   useEffect(() => {
-    if (isLoading) return;
-
-    if (!token) {
-      router.replace("/login");
-      return;
-    }
-
-    if (user && !isAdmin) {
-      router.replace("/");
-      return;
-    }
-
-    if (isAdmin) {
+    if (!isLoading && isAdmin) {
       void Promise.resolve().then(() => loadData());
     }
-  }, [user, isAdmin, token, isLoading, router, loadData]);
+  }, [isAdmin, isLoading, loadData]);
 
   const handleSearch = (e: React.FormEvent) => {
     e.preventDefault();
@@ -283,7 +269,7 @@ export default function AdminPage() {
   }
 
   return (
-    <main className="page-wrap">
+    <div className="mx-auto w-full max-w-7xl">
       {/* Header */}
       <div className="mb-6 flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
         <div className="flex items-center gap-3">
@@ -975,6 +961,6 @@ export default function AdminPage() {
           </div>
         </Modal>
       )}
-    </main>
+    </div>
   );
 }
