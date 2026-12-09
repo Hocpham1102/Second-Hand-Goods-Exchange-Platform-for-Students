@@ -75,4 +75,6 @@ if [ -z "${SPRING_DATASOURCE_URL:-}" ] && [ -n "${DATABASE_URL:-}" ]; then
   esac
 fi
 
-exec java ${JAVA_OPTS:--XX:MaxRAMPercentage=75.0 -Djava.security.egd=file:/dev/./urandom} -jar /app/app.jar
+export TZ="${TZ:-Asia/Ho_Chi_Minh}"
+
+exec java -Duser.timezone="${TZ}" ${JAVA_OPTS:--XX:MaxRAMPercentage=75.0 -Djava.security.egd=file:/dev/./urandom} -jar /app/app.jar
